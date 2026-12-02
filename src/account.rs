@@ -78,7 +78,10 @@ pub fn initialize_ui(ui: slint::Weak<crate::ui::AppWindow>, account: &crate::ui:
     account.on_long_password(|s| s.len() > libtaidan::passwd::PASSWORD_MAX_LEN);
     account.on_suggest_username(|fullname, _current| derive_username(&fullname).into());
     account.on_first_name(|fullname, username| {
-        fullname.split_whitespace().next().map_or(username, Into::into)
+        fullname
+            .split_whitespace()
+            .next()
+            .map_or(username, Into::into)
     });
     account.on_save(move || {
         let Some(ui) = ui.upgrade() else { return };
@@ -89,7 +92,11 @@ pub fn initialize_ui(ui: slint::Weak<crate::ui::AppWindow>, account: &crate::ui:
         if fullname != account.get_fullname().as_str() {
             account.set_fullname(fullname.as_str().into());
         }
-        settings.fullname = if fullname.is_empty() { settings.username.clone() } else { fullname };
+        settings.fullname = if fullname.is_empty() {
+            settings.username.clone()
+        } else {
+            fullname
+        };
         settings.passwd = account.get_password().as_str().into();
         let avatar = account.get_avatar_id();
         settings.avatar = (!avatar.is_empty()).then(|| avatar.as_str().into());

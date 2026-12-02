@@ -50,8 +50,9 @@ fn regular_user_in(reader: impl BufRead, recorded: Option<&str>) -> bool {
                 tracing::error!("cannot parse a line in the passwd database");
                 return false;
             };
-            let Ok(uid) =
-                uid.parse::<u32>().inspect_err(|e| tracing::error!(?e, ?uid, "cannot parse uid"))
+            let Ok(uid) = uid
+                .parse::<u32>()
+                .inspect_err(|e| tracing::error!(?e, ?uid, "cannot parse uid"))
             else {
                 return false;
             };
@@ -86,7 +87,10 @@ pub fn record() -> Option<Record> {
 fn parse_record(s: &str) -> Option<Record> {
     let mut lines = s.lines().map(str::trim);
     let user = lines.next().filter(|u| !u.is_empty())?.to_owned();
-    Some(Record { user, keep_home: lines.any(|l| l == KEEP_HOME_LINE) })
+    Some(Record {
+        user,
+        keep_home: lines.any(|l| l == KEEP_HOME_LINE),
+    })
 }
 
 #[must_use]
@@ -129,13 +133,18 @@ pub fn login_state(username: &str) -> Option<bool> {
 }
 
 fn logged_in_from(output: &[u8], username: &str) -> bool {
-    String::from_utf8_lossy(output).lines().any(|l| l.split_whitespace().next() == Some(username))
+    String::from_utf8_lossy(output)
+        .lines()
+        .any(|l| l.split_whitespace().next() == Some(username))
 }
 
 pub async fn record_created(username: &str, keep_home: bool) -> Res<()> {
-    crate::root(crate::Verb::RecordCreated { user: username.to_owned(), keep_home })
-        .await
-        .wrap_msg("cannot record the created user")
+    crate::root(crate::Verb::RecordCreated {
+        user: username.to_owned(),
+        keep_home,
+    })
+    .await
+    .wrap_msg("cannot record the created user")
 }
 
 pub(crate) fn write_record(username: &str, keep_home: bool) -> std::io::Result<()> {
@@ -144,7 +153,11 @@ pub(crate) fn write_record(username: &str, keep_home: bool) -> std::io::Result<(
         content.push_str(KEEP_HOME_LINE);
         content.push('\n');
     }
-    crate::helper::write_atomic(std::path::Path::new(CREATED_RECORD), content.as_bytes(), 0o644)
+    crate::helper::write_atomic(
+        std::path::Path::new(CREATED_RECORD),
+        content.as_bytes(),
+        0o644,
+    )
 }
 
 pub async fn clear_record() -> Res<()> {
@@ -182,7 +195,11 @@ pub fn username_syntax_problem(username: &str) -> Option<UsernameProblem> {
 
 #[must_use]
 pub fn username_problem(username: &str) -> Option<UsernameProblem> {
-    username_problem_with(username, user_or_group_exists, unused_recorded_user().as_deref())
+    username_problem_with(
+        username,
+        user_or_group_exists,
+        unused_recorded_user().as_deref(),
+    )
 }
 
 fn user_or_group_exists(name: &str) -> bool {
@@ -217,7 +234,10 @@ pub fn gecos_separator(c: char) -> bool {
 
 #[must_use]
 pub fn sanitize_fullname(fullname: &str) -> String {
-    fullname.replace(gecos_separator, " ").split_whitespace().join(" ")
+    fullname
+        .replace(gecos_separator, " ")
+        .split_whitespace()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -238,7 +258,10 @@ mod tests {
                 Some(UsernameProblem::Invalid)
             );
         }
-        assert_eq!(username_problem_with(&"a".repeat(31), nobody_exists, None), None);
+        assert_eq!(
+            username_problem_with(&"a".repeat(31), nobody_exists, None),
+            None
+        );
         assert_eq!(
             username_problem_with(&"a".repeat(32), nobody_exists, None),
             Some(UsernameProblem::TooLong)
@@ -254,14 +277,20 @@ mod tests {
             );
         }
         let exists = |name: &str| name == "bob";
-        assert_eq!(username_problem_with("bob", exists, None), Some(UsernameProblem::Taken));
+        assert_eq!(
+            username_problem_with("bob", exists, None),
+            Some(UsernameProblem::Taken)
+        );
         assert_eq!(username_problem_with("alice", exists, None), None);
     }
 
     #[test]
     fn username_recorded_is_fine() {
         let exists = |name: &str| name == "carol";
-        assert_eq!(username_problem_with("carol", exists, None), Some(UsernameProblem::Taken));
+        assert_eq!(
+            username_problem_with("carol", exists, None),
+            Some(UsernameProblem::Taken)
+        );
         assert_eq!(
             username_problem_with("carol", exists, Some("dave")),
             Some(UsernameProblem::Taken)
@@ -333,11 +362,17 @@ mod tests {
         assert_eq!(parse_record("\n"), None);
         assert_eq!(
             parse_record("alice\n"),
-            Some(Record { user: "alice".into(), keep_home: false })
+            Some(Record {
+                user: "alice".into(),
+                keep_home: false
+            })
         );
         assert_eq!(
             parse_record("alice\nkeep-home\n"),
-            Some(Record { user: "alice".into(), keep_home: true })
+            Some(Record {
+                user: "alice".into(),
+                keep_home: true
+            })
         );
     }
 

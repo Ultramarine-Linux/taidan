@@ -105,7 +105,10 @@ mod tests {
             operation: "shell.exec".into(),
             payload: serde_json::Value::Null,
         };
-        assert_eq!(validate_operation(&operation), Err(ValidationError::InvalidOperation));
+        assert_eq!(
+            validate_operation(&operation),
+            Err(ValidationError::InvalidOperation)
+        );
     }
 
     #[test]
@@ -115,7 +118,10 @@ mod tests {
             operation: "fyra.begin".into(),
             payload: serde_json::Value::Null,
         };
-        assert_eq!(validate_operation(&operation), Err(ValidationError::InvalidOperation));
+        assert_eq!(
+            validate_operation(&operation),
+            Err(ValidationError::InvalidOperation)
+        );
     }
 
     #[test]
@@ -153,7 +159,11 @@ mod tests {
             validate_operation(&operation("network.set_config")),
             Err(ValidationError::InvalidOperation)
         );
-        for allowed in ["network.configure", "network.confirm", "network.connect_wifi"] {
+        for allowed in [
+            "network.configure",
+            "network.confirm",
+            "network.connect_wifi",
+        ] {
             assert_eq!(validate_operation(&operation(allowed)), Ok(()), "{allowed}");
         }
     }
@@ -203,7 +213,11 @@ mod tests {
     #[test]
     fn state_operations_work_from_any_step() {
         for step in ["welcome", "internet", "complete"] {
-            assert_eq!(validate_operation(&op(step, "state.patch")), Ok(()), "{step}");
+            assert_eq!(
+                validate_operation(&op(step, "state.patch")),
+                Ok(()),
+                "{step}"
+            );
         }
         assert_eq!(
             validate_operation(&op("nope", "state.patch")),

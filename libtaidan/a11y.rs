@@ -29,8 +29,10 @@ const PLASMA_DEFAULT_MONO: &str = "Hack";
 
 const LARGER_TEXT_EXTRA_POINTS: u8 = 2;
 
-const SYSTEM_KDEGLOBALS_BY_PRIORITY: [&str; 2] =
-    ["/etc/xdg/kdeglobals", "/usr/share/kde-settings/kde-profile/default/xdg/kdeglobals"];
+const SYSTEM_KDEGLOBALS_BY_PRIORITY: [&str; 2] = [
+    "/etc/xdg/kdeglobals",
+    "/usr/share/kde-settings/kde-profile/default/xdg/kdeglobals",
+];
 
 const LEGIBLE_SANS: &str = "Atkinson Hyperlegible Next";
 const LEGIBLE_MONO: &str = "Atkinson Hyperlegible Mono";
@@ -64,8 +66,9 @@ impl Default for SystemFonts {
 
 impl SystemFonts {
     fn read() -> Self {
-        let files =
-            SYSTEM_KDEGLOBALS_BY_PRIORITY.iter().filter_map(|p| std::fs::read_to_string(p).ok());
+        let files = SYSTEM_KDEGLOBALS_BY_PRIORITY
+            .iter()
+            .filter_map(|p| std::fs::read_to_string(p).ok());
         Self::from_kdeglobals(&files.collect_vec())
     }
 
@@ -79,7 +82,10 @@ impl SystemFonts {
         let sans = get("font");
         let mono = get("fixed");
         Self {
-            point_size: sans.as_ref().and_then(|f| f.1).unwrap_or(default.point_size),
+            point_size: sans
+                .as_ref()
+                .and_then(|f| f.1)
+                .unwrap_or(default.point_size),
             sans: sans.map_or(default.sans, |f| f.0),
             mono: mono.map_or(default.mono, |f| f.0),
         }
@@ -99,7 +105,9 @@ fn kconfig_value<'a>(file: &'a str, group: &str, key: &str) -> Option<&'a str> {
         if !in_group {
             continue;
         }
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         let k = k.trim();
         let k = k.split_once("[$").map_or(k, |(k, _)| k);
         if k == key {
@@ -168,7 +176,10 @@ impl A11y {
             reduce_motion: true,
             color_filter: 1,
         };
-        all.user_entries().into_iter().map(|e| Entry::delete(e.file, e.group, e.key)).collect()
+        all.user_entries()
+            .into_iter()
+            .map(|e| Entry::delete(e.file, e.group, e.key))
+            .collect()
     }
 
     fn user_entries(&self) -> Vec<Entry> {
@@ -180,7 +191,12 @@ impl A11y {
             return vec![];
         }
         let mut entries = self.session_entries();
-        entries.push(Entry::bool("kaccessrc", "ScreenReader", "Enabled", self.screen_reader));
+        entries.push(Entry::bool(
+            "kaccessrc",
+            "ScreenReader",
+            "Enabled",
+            self.screen_reader,
+        ));
         entries.push(Entry::value(
             "kwinrc",
             "Effect-zoom",
@@ -200,7 +216,12 @@ impl A11y {
             };
             let font = qt_font_string(sans, size);
             for key in ["font", "menuFont", "toolBarFont"] {
-                entries.push(Entry::value("kdeglobals", "General", key, Some(font.clone())));
+                entries.push(Entry::value(
+                    "kdeglobals",
+                    "General",
+                    key,
+                    Some(font.clone()),
+                ));
             }
             entries.push(Entry::value(
                 "kdeglobals",
@@ -266,9 +287,21 @@ impl A11y {
                 "text-scaling-factor",
                 self.larger_text.then_some(GNOME_LARGE_TEXT_SCALE),
             ),
-            gsettings(interface, "font-name", self.legible_font.then_some(sans.as_str())),
-            gsettings(interface, "document-font-name", self.legible_font.then_some(sans.as_str())),
-            gsettings(interface, "monospace-font-name", self.legible_font.then_some(mono.as_str())),
+            gsettings(
+                interface,
+                "font-name",
+                self.legible_font.then_some(sans.as_str()),
+            ),
+            gsettings(
+                interface,
+                "document-font-name",
+                self.legible_font.then_some(sans.as_str()),
+            ),
+            gsettings(
+                interface,
+                "monospace-font-name",
+                self.legible_font.then_some(mono.as_str()),
+            ),
             gsettings(interface, "enable-animations", flag(!self.reduce_motion)),
             gsettings(
                 "org.gnome.desktop.a11y.interface",
@@ -290,9 +323,19 @@ impl A11y {
                 "bool",
                 flag(self.screen_reader),
             ),
-            xfconf("accessibility", "/StickyKeys", "bool", flag(self.sticky_keys)),
+            xfconf(
+                "accessibility",
+                "/StickyKeys",
+                "bool",
+                flag(self.sticky_keys),
+            ),
             xfconf("accessibility", "/SlowKeys", "bool", flag(self.slow_keys)),
-            xfconf("accessibility", "/BounceKeys", "bool", flag(self.bounce_keys)),
+            xfconf(
+                "accessibility",
+                "/BounceKeys",
+                "bool",
+                flag(self.bounce_keys),
+            ),
             xfconf(
                 "xsettings",
                 "/Xft/DPI",
@@ -317,7 +360,12 @@ impl A11y {
                 "string",
                 self.legible_font.then_some(title.as_str()),
             ),
-            xfconf("xsettings", "/Gtk/EnableAnimations", "bool", flag(!self.reduce_motion)),
+            xfconf(
+                "xsettings",
+                "/Gtk/EnableAnimations",
+                "bool",
+                flag(!self.reduce_motion),
+            ),
         ]
     }
 
@@ -326,8 +374,11 @@ impl A11y {
     }
 
     fn desktop_commands_if_installed(&self, desktop: Desktop) -> Vec<Vec<String>> {
-        let tool =
-            if desktop == Desktop::Xfce { "/usr/bin/xfconf-query" } else { "/usr/bin/gsettings" };
+        let tool = if desktop == Desktop::Xfce {
+            "/usr/bin/xfconf-query"
+        } else {
+            "/usr/bin/gsettings"
+        };
         if !std::path::Path::new(tool).exists() {
             tracing::info!(tool, "not found; skipping accessibility settings");
             return vec![];
@@ -337,7 +388,11 @@ impl A11y {
 
     fn home_cmds(&self, home: &Home, desktop: Desktop, previous: Option<Self>) -> Vec<HomeCmd> {
         if desktop == Desktop::Plasma {
-            let mut entries = if previous.is_some() { Self::reset_entries() } else { vec![] };
+            let mut entries = if previous.is_some() {
+                Self::reset_entries()
+            } else {
+                vec![]
+            };
             entries.extend(self.user_entries());
             return home.kconfig(&entries).map(HomeCmd::best_effort).collect();
         }
@@ -364,7 +419,10 @@ pub async fn apply_to_user(
     if cfg.systemd_homed() || settings.a11y == A11y::default() {
         return Ok(());
     }
-    settings.a11y.apply(&Home::user(settings, cfg).await?, cfg.desktop(), None).await
+    settings
+        .a11y
+        .apply(&Home::user(settings, cfg).await?, cfg.desktop(), None)
+        .await
 }
 
 pub async fn reapply_to_user(
@@ -378,7 +436,14 @@ pub async fn reapply_to_user(
     if settings.a11y.screen_reader != applied.screen_reader {
         apply_to_gdm_greeter(settings.a11y.screen_reader).await;
     }
-    settings.a11y.apply(&Home::user(settings, cfg).await?, cfg.desktop(), Some(applied)).await
+    settings
+        .a11y
+        .apply(
+            &Home::user(settings, cfg).await?,
+            cfg.desktop(),
+            Some(applied),
+        )
+        .await
 }
 
 async fn apply_to_gdm_greeter(on: bool) {
@@ -403,7 +468,11 @@ mod tests {
     fn reset_deletes_every_entry() {
         let reset = A11y::reset_entries();
         assert!(reset.iter().all(|e| e.value.is_none()));
-        let fonts = A11y { larger_text: true, ..A11y::default() }.user_entries();
+        let fonts = A11y {
+            larger_text: true,
+            ..A11y::default()
+        }
+        .user_entries();
         for entry in fonts {
             assert!(
                 reset
@@ -415,29 +484,52 @@ mod tests {
 
     #[test]
     fn color_filter_mode() {
-        let a11y = A11y { color_filter: 4, ..A11y::default() };
+        let a11y = A11y {
+            color_filter: 4,
+            ..A11y::default()
+        };
         let entries = a11y.session_entries();
         let mode = entries.iter().find(|e| e.key == "Mode").unwrap();
         assert_eq!(mode.value.as_deref(), Some("3"));
-        let enabled = entries.iter().find(|e| e.key == "colorblindnesscorrectionEnabled").unwrap();
+        let enabled = entries
+            .iter()
+            .find(|e| e.key == "colorblindnesscorrectionEnabled")
+            .unwrap();
         assert_eq!(enabled.value.as_deref(), Some("true"));
     }
 
     #[test]
     fn fonts_only_when_asked() {
-        let zoom = A11y { zoom: true, ..A11y::default() }.user_entries();
+        let zoom = A11y {
+            zoom: true,
+            ..A11y::default()
+        }
+        .user_entries();
         assert!(!zoom.iter().any(|e| e.key == "font"));
-        assert!(zoom.iter().any(|e| e.key == "InitialZoom" && e.value.as_deref() == Some("2")));
+        assert!(
+            zoom.iter()
+                .any(|e| e.key == "InitialZoom" && e.value.as_deref() == Some("2"))
+        );
 
-        let legible = A11y { legible_font: true, larger_text: true, ..A11y::default() }
-            .user_entries_with(&SystemFonts::default());
+        let legible = A11y {
+            legible_font: true,
+            larger_text: true,
+            ..A11y::default()
+        }
+        .user_entries_with(&SystemFonts::default());
         let font = legible.iter().find(|e| e.key == "font").unwrap();
         assert_eq!(
             font.value.as_deref(),
             Some("Atkinson Hyperlegible Next,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
         );
         let fixed = legible.iter().find(|e| e.key == "fixed").unwrap();
-        assert!(fixed.value.as_deref().unwrap().starts_with("Atkinson Hyperlegible Mono,12,"));
+        assert!(
+            fixed
+                .value
+                .as_deref()
+                .unwrap()
+                .starts_with("Atkinson Hyperlegible Mono,12,")
+        );
     }
 
     #[test]
@@ -455,11 +547,19 @@ mod tests {
                 point_size: 11
             }
         );
-        let larger = A11y { larger_text: true, ..A11y::default() }.user_entries_with(&system);
+        let larger = A11y {
+            larger_text: true,
+            ..A11y::default()
+        }
+        .user_entries_with(&system);
         let value = |key: &str| larger.iter().find(|e| e.key == key).unwrap().value.clone();
         assert!(value("font").unwrap().starts_with("Inter,13,"));
         assert!(value("fixed").unwrap().starts_with("Noto Sans Mono,13,"));
-        assert!(value("smallestReadableFont").unwrap().starts_with("Inter,11,"));
+        assert!(
+            value("smallestReadableFont")
+                .unwrap()
+                .starts_with("Inter,11,")
+        );
 
         assert_eq!(SystemFonts::from_kdeglobals(&[]), SystemFonts::default());
     }
@@ -467,36 +567,63 @@ mod tests {
     #[test]
     fn pixel_sized_font_keeps_the_default_point_size() {
         let px = SystemFonts::from_kdeglobals(&["[General]\nfont=Cantarell,-1,14,5\n".to_owned()]);
-        assert_eq!((px.sans.as_str(), px.point_size), ("Cantarell", PLASMA_DEFAULT_FONT_SIZE));
+        assert_eq!(
+            (px.sans.as_str(), px.point_size),
+            ("Cantarell", PLASMA_DEFAULT_FONT_SIZE)
+        );
     }
 
     #[test]
     fn desktop_commands() {
-        let a11y = A11y { sticky_keys: true, legible_font: true, ..A11y::default() };
+        let a11y = A11y {
+            sticky_keys: true,
+            legible_font: true,
+            ..A11y::default()
+        };
         let gnome = a11y.desktop_commands(Desktop::Gnome);
         assert!(gnome.iter().all(|c| c[2] == "gsettings"));
-        assert!(gnome.iter().any(|c| c.ends_with(&["stickykeys-enable".into(), "true".into()])));
-        assert!(gnome.iter().any(|c| c.last().unwrap() == "'Atkinson Hyperlegible Next 11'"));
-        let resets_turned_off_larger_text =
-            gnome.iter().any(|c| c[3] == "reset" && c.last().unwrap() == "text-scaling-factor");
+        assert!(
+            gnome
+                .iter()
+                .any(|c| c.ends_with(&["stickykeys-enable".into(), "true".into()]))
+        );
+        assert!(
+            gnome
+                .iter()
+                .any(|c| c.last().unwrap() == "'Atkinson Hyperlegible Next 11'")
+        );
+        let resets_turned_off_larger_text = gnome
+            .iter()
+            .any(|c| c[3] == "reset" && c.last().unwrap() == "text-scaling-factor");
         assert!(resets_turned_off_larger_text);
 
         let xfce = a11y.desktop_commands(Desktop::Xfce);
         assert!(xfce.iter().all(|c| c[2] == "xfconf-query"));
-        let sticky = xfce.iter().find(|c| c.contains(&"/StickyKeys".to_owned())).unwrap();
+        let sticky = xfce
+            .iter()
+            .find(|c| c.contains(&"/StickyKeys".to_owned()))
+            .unwrap();
         assert_eq!(sticky[7..], ["-n", "-t", "bool", "-s", "true"]);
-        let dpi = xfce.iter().find(|c| c.contains(&"/Xft/DPI".to_owned())).unwrap();
+        let dpi = xfce
+            .iter()
+            .find(|c| c.contains(&"/Xft/DPI".to_owned()))
+            .unwrap();
         assert_eq!(dpi.last().unwrap(), "-r");
     }
 
     #[test]
     fn home_cmds_per_desktop() {
         let skel = Home::Skel("/skel".into());
-        let a11y = A11y { screen_reader: true, ..A11y::default() };
+        let a11y = A11y {
+            screen_reader: true,
+            ..A11y::default()
+        };
         let plasma = a11y.home_cmds(&skel, Desktop::Plasma, None);
         assert_eq!(
             plasma,
-            skel.kconfig(&a11y.user_entries()).map(HomeCmd::best_effort).collect_vec()
+            skel.kconfig(&a11y.user_entries())
+                .map(HomeCmd::best_effort)
+                .collect_vec()
         );
         let orca = skel.write_file(ORCA_AUTOSTART_OVERRIDE_PATH, ORCA_AUTOSTART);
         assert!(a11y.home_cmds(&skel, Desktop::Budgie, None).contains(&orca));
@@ -507,7 +634,10 @@ mod tests {
 
     #[test]
     fn orca_autostart_outside_gnome() {
-        let a11y = A11y { screen_reader: true, ..A11y::default() };
+        let a11y = A11y {
+            screen_reader: true,
+            ..A11y::default()
+        };
         assert!(!a11y.needs_orca_autostart(Desktop::Gnome));
         assert!(
             a11y.needs_orca_autostart(Desktop::Budgie) && a11y.needs_orca_autostart(Desktop::Xfce)

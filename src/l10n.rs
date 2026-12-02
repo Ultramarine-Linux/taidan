@@ -21,7 +21,10 @@ static PO_ASSETS: LazyLock<Arc<B>> = LazyLock::new(|| {
         FileSystemAssets::try_new(PO_PATH)
             .inspect_err(|e| tracing::error!(?e, "Cannot load assets in {PO_PATH}"))
             .inspect_err(|_| tracing::warn!("Falling back to global compile-time assets"))
-            .map_or_else(|_| Box::new(crate::Localizations) as B, |a| Box::new(a) as B),
+            .map_or_else(
+                |_| Box::new(crate::Localizations) as B,
+                |a| Box::new(a) as B,
+            ),
     )
 });
 
@@ -33,7 +36,11 @@ fn po_langs(assets: &dyn i18n_embed::I18nAssets) -> Vec<LanguageIdentifier> {
     let loader = fluent_language_loader!();
     let langs = crate::AVAILABLE_LANGS
         .iter()
-        .filter(|li| !assets.get_files(&format!("{li}/{}.ftl", loader.domain())).is_empty())
+        .filter(|li| {
+            !assets
+                .get_files(&format!("{li}/{}.ftl", loader.domain()))
+                .is_empty()
+        })
         .cloned()
         .collect_vec();
     if langs.len() < crate::AVAILABLE_LANGS.len() {
@@ -46,25 +53,36 @@ fn po_langs(assets: &dyn i18n_embed::I18nAssets) -> Vec<LanguageIdentifier> {
 pub fn new_loader(langs: Vec<LanguageIdentifier>) -> FluentLanguageLoader {
     let loader = fluent_language_loader!();
     let fallback = loader.fallback_language().clone();
-    let mut present =
-        langs.iter().filter(|li| PO_AVAILABLE_LANGS.contains(li)).cloned().collect_vec();
+    let mut present = langs
+        .iter()
+        .filter(|li| PO_AVAILABLE_LANGS.contains(li))
+        .cloned()
+        .collect_vec();
     if present.is_empty() {
         present = vec![fallback.clone()];
     }
-    let Err(e) = loader.load_languages(&***PO_ASSETS, &present) else { return loader };
+    let Err(e) = loader.load_languages(&***PO_ASSETS, &present) else {
+        return loader;
+    };
     tracing::error!(
         ?e,
         ?present,
         "cannot load the translations in {PO_PATH}, using the embedded ones"
     );
     let fresh_loader = fluent_language_loader!();
-    let mut embedded =
-        langs.into_iter().filter(|li| crate::AVAILABLE_LANGS.contains(li)).collect_vec();
+    let mut embedded = langs
+        .into_iter()
+        .filter(|li| crate::AVAILABLE_LANGS.contains(li))
+        .collect_vec();
     if embedded.is_empty() {
         embedded = vec![fallback];
     }
     if let Err(e) = fresh_loader.load_languages(&crate::Localizations, &embedded) {
-        tracing::error!(?e, ?embedded, "cannot load the embedded translations either");
+        tracing::error!(
+            ?e,
+            ?embedded,
+            "cannot load the embedded translations either"
+        );
     }
     fresh_loader
 }
@@ -109,7 +127,11 @@ pub fn without_codeset(locale: &str) -> &str {
 
 #[must_use]
 pub fn icu_tag(locale: &str) -> &str {
-    if locale == OWO_LOCALE { "en-US" } else { locale }
+    if locale == OWO_LOCALE {
+        "en-US"
+    } else {
+        locale
+    }
 }
 
 fn posix_locale(lang: &str) -> Option<String> {
@@ -136,7 +158,10 @@ fn ui_langs(
         .filter_map(|(_, fallback)| fallback.parse::<LanguageIdentifier>().ok());
     std::iter::once(locale.clone())
         .chain(
-            crate::LOCALE_SOLVER.solve_locale(locale).into_iter().filter(|li| li.language == base),
+            crate::LOCALE_SOLVER
+                .solve_locale(locale)
+                .into_iter()
+                .filter(|li| li.language == base),
         )
         .chain(extra)
         .chain("en-US".parse::<LanguageIdentifier>().ok())
@@ -192,7 +217,11 @@ fn display_hdl<T>(
             opt.style = Some(dn::Style::Short);
             let locale = icu::locale::Locale::try_from_str(icu_tag(&current_lang.locale))
                 .unwrap_or_else(|e| panic!("cannot parse locale {current_lang:?}: {e}"));
-            assert_ne!(locale, icu::locale::Locale::UNKNOWN, "locale {current_lang:?} is unk");
+            assert_ne!(
+                locale,
+                icu::locale::Locale::UNKNOWN,
+                "locale {current_lang:?} is unk"
+            );
 
             let fmt = dn::multi::LocaleDisplayNamesFormatter::try_new((&locale).into(), opt)
                 .or_else(|e| {
@@ -218,19 +247,32 @@ struct KeymapReq {
 
 impl KeymapReq {
     fn merge(self, newer: Self) -> Self {
-        Self { also_system: self.also_system || newer.also_system, ..newer }
+        Self {
+            also_system: self.also_system || newer.also_system,
+            ..newer
+        }
     }
 
     fn apply(self, ui: &slint::Weak<crate::ui::AppWindow>) {
-        let Self { layout, variant, also_system } = self;
+        let Self {
+            layout,
+            variant,
+            also_system,
+        } = self;
         let saved = crate::RT
-            .block_on(libtaidan::i18n::set_keymap(None, &layout, variant.as_deref(), also_system))
+            .block_on(libtaidan::i18n::set_keymap(
+                None,
+                &layout,
+                variant.as_deref(),
+                also_system,
+            ))
             .inspect_err(|e| tracing::error!(?e, layout, ?variant, "cannot set keymap"))
             .unwrap_or(true);
         if also_system {
             crate::ui::on_ui(ui, move |ui| {
                 use slint::ComponentHandle as _;
-                ui.global::<crate::ui::Lang<'_>>().set_keymap_not_saved(!saved);
+                ui.global::<crate::ui::Lang<'_>>()
+                    .set_keymap_not_saved(!saved);
             });
         }
     }
@@ -246,7 +288,10 @@ struct KeymapSetter(std::sync::mpsc::Sender<KeymapReq>);
 
 impl KeymapSetter {
     fn new(ui: slint::Weak<crate::ui::AppWindow>) -> Self {
-        Self(crate::ui::latest_worker(KeymapReq::merge, move |req: KeymapReq| req.apply(&ui)))
+        Self(crate::ui::latest_worker(
+            KeymapReq::merge,
+            move |req: KeymapReq| req.apply(&ui),
+        ))
     }
 
     fn set(
@@ -300,12 +345,16 @@ pub fn fold_search(text: &str) -> String {
         .chars()
         .filter(|c| !LATIN_GREEK_CYRILLIC_COMBINING_DIACRITICS.contains(c))
         .collect::<String>();
-    ComposingNormalizerBorrowed::new_nfc().normalize(&stripped).into_owned()
+    ComposingNormalizerBorrowed::new_nfc()
+        .normalize(&stripped)
+        .into_owned()
 }
 
 fn matches(folded_query: &str, haystacks: impl IntoIterator<Item = impl AsRef<str>>) -> bool {
     folded_query.is_empty()
-        || haystacks.into_iter().any(|h| fold_search(h.as_ref()).contains(folded_query))
+        || haystacks
+            .into_iter()
+            .any(|h| fold_search(h.as_ref()).contains(folded_query))
 }
 
 type Filter<T> = Box<dyn Fn(&T) -> bool>;
@@ -328,7 +377,11 @@ impl<T: Clone + 'static> Searchable<T> {
             })
         };
         let filtered = Rc::new(slint::FilterModel::new(Rc::clone(&source), filter));
-        Self { query, source, filtered }
+        Self {
+            query,
+            source,
+            filtered,
+        }
     }
 
     fn model(&self) -> slint::ModelRc<T> {
@@ -388,7 +441,11 @@ pub fn initialize_ui(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::L
     lang.on_set_lang({
         let ui = ui.clone();
         move |lang| {
-            let loaded = set_lang(if lang.locale == OWO_LOCALE { OWO_TAG } else { &lang.locale });
+            let loaded = set_lang(if lang.locale == OWO_LOCALE {
+                OWO_TAG
+            } else {
+                &lang.locale
+            });
             if let Some(ui) = ui.upgrade() {
                 ui.global::<crate::ui::Lang<'_>>().set_rtl(is_rtl(&loaded));
                 crate::ims::follow_locale_unless_picked(&ui);
@@ -418,15 +475,20 @@ fn init_language_list(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::
         let query_lang = Rc::clone(&query_lang);
         move |row: &Language| {
             let shown_in = query_lang.borrow().clone().unwrap_or_else(|| row.clone());
-            vec![row.locale.clone(), row.native_name.clone(), display_name(row, &shown_in)]
+            vec![
+                row.locale.clone(),
+                row.native_name.clone(),
+                display_name(row, &shown_in),
+            ]
         }
     });
     lang.set_languages(languages.model());
     lang.on_filter_languages({
         let ui = ui.clone();
         move |q| {
-            *query_lang.borrow_mut() =
-                ui.upgrade().map(|ui| ui.global::<crate::ui::Lang<'_>>().get_current_language());
+            *query_lang.borrow_mut() = ui
+                .upgrade()
+                .map(|ui| ui.global::<crate::ui::Lang<'_>>().get_current_language());
             languages.search(&q);
         }
     });
@@ -476,10 +538,10 @@ fn init_keymaps(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::Lang<'
     lang.set_keymaps(keymaps.model());
     lang.on_filter_keymaps(move |q| keymaps.search(&q));
 
-    let variants =
-        Rc::new(Searchable::new(initial.variants.iter().collect(), |v: &KeymapVariant| {
-            vec![v.id.clone(), v.name.clone()]
-        }));
+    let variants = Rc::new(Searchable::new(
+        initial.variants.iter().collect(),
+        |v: &KeymapVariant| vec![v.id.clone(), v.name.clone()],
+    ));
     lang.set_variants(variants.model());
     lang.on_filter_variants({
         let variants = Rc::clone(&variants);
@@ -574,7 +636,11 @@ mod tests {
         let build_machine_has_ka_ge = std::process::Command::new("localedef")
             .arg("--list-archive")
             .output()
-            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l == "ka_GE.utf8"));
+            .is_ok_and(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .any(|l| l == "ka_GE.utf8")
+            });
         if build_machine_has_ka_ge {
             assert!(has("ka-GE"));
         }
@@ -589,10 +655,13 @@ mod tests {
         assert!(langs.contains(&fr), "{langs:?}");
         assert_eq!(langs.len(), crate::AVAILABLE_LANGS.len(), "{langs:?}");
         let loader = fluent_language_loader!();
-        loader.load_languages(&assets, std::slice::from_ref(&fr)).unwrap();
+        loader
+            .load_languages(&assets, std::slice::from_ref(&fr))
+            .unwrap();
         assert_eq!(loader.current_language(), fr);
         let en = fluent_language_loader!();
-        en.load_languages(&assets, &[en.fallback_language().clone()]).unwrap();
+        en.load_languages(&assets, &[en.fallback_language().clone()])
+            .unwrap();
         assert_ne!(loader.get("page-welcome-go"), en.get("page-welcome-go"));
     }
 
@@ -621,8 +690,9 @@ mod tests {
 
     #[test]
     fn rtl_languages() {
-        for lang in ["ar", "ar-EG", "fa-IR", "he-IL", "ur-PK", "ps", "yi", "ckb-IQ", "ug-CN", "dv"]
-        {
+        for lang in [
+            "ar", "ar-EG", "fa-IR", "he-IL", "ur-PK", "ps", "yi", "ckb-IQ", "ug-CN", "dv",
+        ] {
             assert!(is_rtl(lang), "{lang} is right to left");
         }
         for lang in ["en-US", "de-DE", "ja-JP", "zh-TW", "en-owo", "uz-UZ"] {

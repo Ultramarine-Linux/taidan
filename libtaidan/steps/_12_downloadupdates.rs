@@ -30,7 +30,10 @@ pub(super) async fn run(
     }
     if settings.nointernet || !settings.download_updates {
         if let Err(e) = crate::root(crate::Verb::DnfOfflineClean).await {
-            tracing::debug!(?e, "cannot clean up offline updates, there were probably none");
+            tracing::debug!(
+                ?e,
+                "cannot clean up offline updates, there were probably none"
+            );
         }
         return Ok(());
     }

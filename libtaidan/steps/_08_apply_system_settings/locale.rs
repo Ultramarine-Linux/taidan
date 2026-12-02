@@ -27,8 +27,16 @@ pub(super) async fn run(
     if settings.locale.is_empty() {
         return Ok(());
     }
-    if let Err(e) = crate::root(crate::Verb::SetLocale { locale: settings.locale.clone() }).await {
-        tracing::warn!(?e, locale = settings.locale, "cannot set the system language");
+    if let Err(e) = crate::root(crate::Verb::SetLocale {
+        locale: settings.locale.clone(),
+    })
+    .await
+    {
+        tracing::warn!(
+            ?e,
+            locale = settings.locale,
+            "cannot set the system language"
+        );
         sender.send(crate::InstallMsg::LocaleFailed);
     }
     Ok(())

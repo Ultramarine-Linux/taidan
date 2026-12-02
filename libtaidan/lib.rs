@@ -21,8 +21,11 @@ pub mod tweaks;
 use crate::prelude::*;
 
 pub static TEMP_DIR: LazyLock<std::path::PathBuf> = LazyLock::new(|| {
-    let dir =
-        tempfile::Builder::new().prefix("libtaidan-").tempdir().expect("create tempdir").keep();
+    let dir = tempfile::Builder::new()
+        .prefix("libtaidan-")
+        .tempdir()
+        .expect("create tempdir")
+        .keep();
     std::fs::create_dir_all(&dir).expect("create tempdir");
     dir
 });
@@ -160,7 +163,10 @@ async fn write_proxy_repo_overrides(settings: &settings::Settings) {
         && let Some(proxy) = &settings.proxy
         && let Err(e) = proxy.write_repo_overrides().await
     {
-        tracing::warn!(?e, "cannot keep dnf from using the proxy for the bypassed hosts");
+        tracing::warn!(
+            ?e,
+            "cannot keep dnf from using the proxy for the bypassed hosts"
+        );
     }
 }
 
@@ -184,7 +190,11 @@ async fn spawn(
     use std::process::Stdio;
     use tokio::io::AsyncWriteExt;
     cmd.stdout(stdout).stderr(stderr);
-    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
     let program = cmd.as_std().get_program().to_string_lossy().into_owned();
     let mut child = cmd
         .spawn()
@@ -206,7 +216,14 @@ pub(crate) async fn spawn_helper(
     stderr: impl Into<std::process::Stdio>,
 ) -> Res<tokio::process::Child> {
     let request = helper::stdin(verb, input);
-    spawn(helper::command(verb), verb.name(), Some(&request), stdout, stderr).await
+    spawn(
+        helper::command(verb),
+        verb.name(),
+        Some(&request),
+        stdout,
+        stderr,
+    )
+    .await
 }
 
 async fn run_cmd(
@@ -217,10 +234,16 @@ async fn run_cmd(
     use std::process::Stdio;
     let started = std::time::Instant::now();
     let child = spawn(cmd, name, input, Stdio::piped(), Stdio::piped()).await?;
-    let p = child.wait_with_output().await.map_err(Err::_fail_to_run(name))?;
+    let p = child
+        .wait_with_output()
+        .await
+        .map_err(Err::_fail_to_run(name))?;
     let elapsed = started.elapsed();
-    let output =
-        format!("{}{}", String::from_utf8_lossy(&p.stdout), String::from_utf8_lossy(&p.stderr));
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&p.stdout),
+        String::from_utf8_lossy(&p.stderr)
+    );
     crate::command::report_exit(name, p.status, &output);
     log_output(name, "stdout", &p.stdout);
     log_output(name, "stderr", &p.stderr);
@@ -234,7 +257,10 @@ async fn run_cmd(
 }
 
 fn log_output(name: &str, stream: &str, output: &[u8]) {
-    for line in String::from_utf8_lossy(output).lines().filter(|l| !l.trim().is_empty()) {
+    for line in String::from_utf8_lossy(output)
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+    {
         tracing::debug!("{name} {stream}: {line}");
     }
 }
@@ -255,8 +281,10 @@ pub async fn root_with_stdin(verb: Verb, input: &[u8]) -> Res<()> {
 }
 
 // pkexec refuses for a moment after a vt switch makes the session inactive
-const PKEXEC_RETRY_BACKOFF: [std::time::Duration; 2] =
-    [std::time::Duration::from_secs(2), std::time::Duration::from_secs(4)];
+const PKEXEC_RETRY_BACKOFF: [std::time::Duration; 2] = [
+    std::time::Duration::from_secs(2),
+    std::time::Duration::from_secs(4),
+];
 
 async fn run_helper(verb: &Verb, input: &[u8]) -> Res<Vec<u8>> {
     tracing::info!(verb = verb.name(), "Running taidan-helper");
@@ -282,7 +310,9 @@ fn pkexec_refused(e: &Err) -> bool {
 }
 
 pub(crate) async fn run_here(argv: &[String], input: Option<&[u8]>) -> Res<()> {
-    let Some((name, args)) = argv.split_first() else { return Ok(()) };
+    let Some((name, args)) = argv.split_first() else {
+        return Ok(());
+    };
     let mut cmd = tokio::process::Command::new(name);
     cmd.args(args);
     run_cmd(cmd, "as-user", input).await.map(drop)
@@ -293,12 +323,25 @@ pub async fn as_user(
     argv: impl IntoIterator<Item: AsRef<str>>,
     input: Option<&[u8]>,
 ) -> Res<()> {
-    let argv = argv.into_iter().map(|a| a.as_ref().to_owned()).collect_vec();
+    let argv = argv
+        .into_iter()
+        .map(|a| a.as_ref().to_owned())
+        .collect_vec();
     let current = uzers::get_current_username();
-    if current.as_ref().is_some_and(|c| c.as_encoded_bytes() == user.as_bytes()) {
+    if current
+        .as_ref()
+        .is_some_and(|c| c.as_encoded_bytes() == user.as_bytes())
+    {
         return run_here(&argv, input).await;
     }
-    root_with_stdin(Verb::AsUser { user: user.to_owned(), argv }, input.unwrap_or_default()).await
+    root_with_stdin(
+        Verb::AsUser {
+            user: user.to_owned(),
+            argv,
+        },
+        input.unwrap_or_default(),
+    )
+    .await
 }
 
 pub async fn mark_configured() {
@@ -311,7 +354,9 @@ pub(crate) const UNCONFIGURED_MARKERS: [&str; 2] = ["/var/.unconfigured", "/.unc
 
 #[must_use]
 pub fn marked_unconfigured() -> bool {
-    UNCONFIGURED_MARKERS.iter().any(|m| std::path::Path::new(m).exists())
+    UNCONFIGURED_MARKERS
+        .iter()
+        .any(|m| std::path::Path::new(m).exists())
 }
 
 pub(crate) async fn root_if_any_exists(
@@ -332,7 +377,11 @@ mod tests {
     use super::*;
 
     fn fail(rc: i32, output: &str) -> Err {
-        Err::ProgramFail { name: "unlock-user", output: output.to_owned(), rc: Some(rc) }
+        Err::ProgramFail {
+            name: "unlock-user",
+            output: output.to_owned(),
+            rc: Some(rc),
+        }
     }
 
     const PKEXEC_DENIED: &str = "Error executing command as another user: Not authorized\n\nThis \
@@ -347,8 +396,14 @@ mod tests {
 
     #[test]
     fn pkexec_refused_not_for_the_helper_or_what_it_ran() {
-        assert!(!pkexec_refused(&fail(2, "taidan-helper: the input is over 4096 bytes\n")));
-        assert!(!pkexec_refused(&fail(127, "sh: line 1: foo: command not found\n")));
+        assert!(!pkexec_refused(&fail(
+            2,
+            "taidan-helper: the input is over 4096 bytes\n"
+        )));
+        assert!(!pkexec_refused(&fail(
+            127,
+            "sh: line 1: foo: command not found\n"
+        )));
         assert!(!pkexec_refused(&fail(1, PKEXEC_DENIED)));
     }
 }

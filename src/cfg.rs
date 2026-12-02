@@ -34,15 +34,23 @@ impl PageNav {
                 })
             })
             .collect();
-        Self { skipped, summary: pages.get_summary() }
+        Self {
+            skipped,
+            summary: pages.get_summary(),
+        }
     }
 
     fn next(&self, page: i32) -> i32 {
-        (page + 1..=self.summary).find(|i| !self.skipped.contains(i)).unwrap_or(page)
+        (page + 1..=self.summary)
+            .find(|i| !self.skipped.contains(i))
+            .unwrap_or(page)
     }
 
     fn prev(&self, page: i32) -> i32 {
-        (0..page).rev().find(|i| !self.skipped.contains(i)).unwrap_or(page)
+        (0..page)
+            .rev()
+            .find(|i| !self.skipped.contains(i))
+            .unwrap_or(page)
     }
 
     #[must_use]
@@ -81,10 +89,16 @@ pub fn prepare_config<E: std::fmt::Display>(result: Result<Config, E>) -> (Confi
 fn finish_interrupted_install() {
     use crate::ui::block_on_thread;
     tracing::warn!("the system has a user but is still marked unconfigured, fixing");
-    if block_on_thread(libtaidan::mark_configured()).join().is_err() {
+    if block_on_thread(libtaidan::mark_configured())
+        .join()
+        .is_err()
+    {
         tracing::error!("marking the system configured panicked");
     }
-    if !matches!(block_on_thread(libtaidan::tweaks::clear_on_record()).join(), Ok(Ok(()))) {
+    if !matches!(
+        block_on_thread(libtaidan::tweaks::clear_on_record()).join(),
+        Ok(Ok(()))
+    ) {
         tracing::error!("cannot remove the tweaks record");
     }
 }
@@ -107,11 +121,12 @@ static CFG_JSON: std::sync::LazyLock<serde_json::Value> =
 
 #[must_use]
 pub fn get_val(id: &str) -> Option<&'static serde_json::Value> {
-    id.split('.').try_fold(&*CFG_JSON, |val, component| match val {
-        serde_json::Value::Array(arr) => arr.get(component.parse::<usize>().ok()?),
-        serde_json::Value::Object(obj) => obj.get(component),
-        _ => None,
-    })
+    id.split('.')
+        .try_fold(&*CFG_JSON, |val, component| match val {
+            serde_json::Value::Array(arr) => arr.get(component.parse::<usize>().ok()?),
+            serde_json::Value::Object(obj) => obj.get(component),
+            _ => None,
+        })
 }
 
 const DISTRO_WALLPAPER_LIGHT: &str = "/usr/share/backgrounds/default.png";
@@ -128,7 +143,11 @@ const FALLBACK_THUMB_WIDTH: u32 = 480;
 
 fn hero_thumb_width(ui_scale: f32, scale_factor: f32) -> u32 {
     let width = THEME_CARD_WIDTH_REM * DESIGN_PX_PER_REM * ui_scale * scale_factor;
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped"
+    )]
     if width.is_finite() {
         width.ceil().clamp(MIN_THUMB_WIDTH, MAX_THUMB_WIDTH) as u32
     } else {
@@ -160,11 +179,17 @@ fn decode_hero(dark: bool) -> image::DynamicImage {
         .into_iter()
         .chain([wallpaper])
         .find_map(|path| {
-            image::open(path).inspect_err(|e| tracing::warn!(?path, ?e, "cannot load image")).ok()
+            image::open(path)
+                .inspect_err(|e| tracing::warn!(?path, ?e, "cannot load image"))
+                .ok()
         })
         .unwrap_or_else(|| image::load_from_memory(bundled).expect("invalid bundled hero image"));
     if img.width() > MAX_HERO_SIZE || img.height() > MAX_HERO_SIZE {
-        img.resize(MAX_HERO_SIZE, MAX_HERO_SIZE, image::imageops::FilterType::Triangle)
+        img.resize(
+            MAX_HERO_SIZE,
+            MAX_HERO_SIZE,
+            image::imageops::FilterType::Triangle,
+        )
     } else {
         img
     }
@@ -274,9 +299,17 @@ mod tests {
 
     #[test]
     fn colors() {
-        assert_eq!(parse_color("#00078f"), Some(slint::Color::from_rgb_u8(0, 7, 0x8f)));
-        assert_eq!(parse_color("#8000078f"), Some(slint::Color::from_argb_u8(0x80, 0, 7, 0x8f)));
-        for bad in ["00078f", "#00078", "#zz078f", "#", "blue", "#+0078f", "#-0078f"] {
+        assert_eq!(
+            parse_color("#00078f"),
+            Some(slint::Color::from_rgb_u8(0, 7, 0x8f))
+        );
+        assert_eq!(
+            parse_color("#8000078f"),
+            Some(slint::Color::from_argb_u8(0x80, 0, 7, 0x8f))
+        );
+        for bad in [
+            "00078f", "#00078", "#zz078f", "#", "blue", "#+0078f", "#-0078f",
+        ] {
             assert_eq!(parse_color(bad), None, "{bad}");
         }
     }
@@ -291,7 +324,10 @@ mod tests {
 
     #[test]
     fn navigation_skips_pages() {
-        let nav = PageNav { skipped: vec![0, 8, 9], summary: 11 };
+        let nav = PageNav {
+            skipped: vec![0, 8, 9],
+            summary: 11,
+        };
         assert_eq!(nav.first(), 1);
         assert_eq!(nav.next(7), 10);
         assert_eq!(nav.prev(10), 7);

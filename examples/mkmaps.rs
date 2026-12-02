@@ -14,7 +14,10 @@ type Point = (f64, f64);
 
 fn lon_lat_rings(geojson: &Value, outer_only: bool) -> Vec<Vec<Point>> {
     let point = |p: &Value| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?));
-    let ring = |r: &Value| r.as_array().map(|r| r.iter().filter_map(point).collect::<Vec<_>>());
+    let ring = |r: &Value| {
+        r.as_array()
+            .map(|r| r.iter().filter_map(point).collect::<Vec<_>>())
+    };
     let mut out = vec![];
     for feature in geojson["features"].as_array().into_iter().flatten() {
         let geometry = &feature["geometry"];
@@ -38,12 +41,20 @@ fn project_clamped((lon, lat): Point) -> String {
 }
 
 fn svg_path(points: &[Point], close: bool) -> Option<String> {
-    let mut coords = points.iter().copied().map(project_clamped).collect::<Vec<_>>();
+    let mut coords = points
+        .iter()
+        .copied()
+        .map(project_clamped)
+        .collect::<Vec<_>>();
     coords.dedup();
     if coords.len() < if close { 3 } else { 2 } {
         return None;
     }
-    Some(format!("M{}{}", coords.join(" L"), if close { "Z" } else { "" }))
+    Some(format!(
+        "M{}{}",
+        coords.join(" L"),
+        if close { "Z" } else { "" }
+    ))
 }
 
 fn svg(comment: &str, path_attrs: &str, d: &str) -> String {
@@ -64,7 +75,11 @@ fn land_svg(geojson: &Value) -> String {
         .filter(|r| !is_south_of_map(r))
         .filter_map(|r| svg_path(r, true))
         .collect::<String>();
-    svg("land from Natural Earth 1:110m (public domain)", "fill=\"#000\"", &d)
+    svg(
+        "land from Natural Earth 1:110m (public domain)",
+        "fill=\"#000\"",
+        &d,
+    )
 }
 
 fn douglas_peucker(points: &[Point], tolerance: f64) -> Vec<Point> {
@@ -74,7 +89,10 @@ fn douglas_peucker(points: &[Point], tolerance: f64) -> Vec<Point> {
     let ((x1, y1), (x2, y2)) = (points[0], points[points.len() - 1]);
     let (dx, dy) = (x2 - x1, y2 - y1);
     let norm = dx.hypot(dy);
-    #[expect(clippy::suboptimal_flops, reason = "the same arithmetic as the maps were made with")]
+    #[expect(
+        clippy::suboptimal_flops,
+        reason = "the same arithmetic as the maps were made with"
+    )]
     let dist = |&(x, y): &Point| {
         if norm == 0. {
             (x - x1).hypot(y - y1)
@@ -86,7 +104,10 @@ fn douglas_peucker(points: &[Point], tolerance: f64) -> Vec<Point> {
         .iter()
         .enumerate()
         .map(|(i, p)| (i + 1, dist(p)))
-        .fold((0, -1.), |best, cur| if cur.1 > best.1 { cur } else { best });
+        .fold(
+            (0, -1.),
+            |best, cur| if cur.1 > best.1 { cur } else { best },
+        );
     if farthest <= tolerance {
         return vec![(x1, y1), (x2, y2)];
     }
@@ -96,7 +117,10 @@ fn douglas_peucker(points: &[Point], tolerance: f64) -> Vec<Point> {
     left
 }
 
-#[expect(clippy::float_cmp, reason = "edges are at exactly +/-180° or the clamped latitudes")]
+#[expect(
+    clippy::float_cmp,
+    reason = "edges are at exactly +/-180° or the clamped latitudes"
+)]
 fn traces_map_frame(a: Point, b: Point) -> bool {
     (a.0.abs() >= 180. - 1e-6 && a.0 == b.0) || (a.1 == b.1 && (a.1 >= NORTH || a.1 <= SOUTH))
 }
@@ -107,12 +131,18 @@ fn zone_borders_svg(geojson: &Value) -> String {
     let mut drawn_edges = HashSet::new();
     let mut lines = vec![];
     for ring in lon_lat_rings(geojson, false) {
-        let points =
-            ring.iter().map(|&(lon, lat)| (lon, lat.clamp(SOUTH, NORTH))).collect::<Vec<_>>();
+        let points = ring
+            .iter()
+            .map(|&(lon, lat)| (lon, lat.clamp(SOUTH, NORTH)))
+            .collect::<Vec<_>>();
         let mut line = vec![];
         for pair in points.windows(2) {
             let (a, b) = (pair[0], pair[1]);
-            let edge = if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
+            let edge = if key(a) <= key(b) {
+                (key(a), key(b))
+            } else {
+                (key(b), key(a))
+            };
             if a == b || traces_map_frame(a, b) || !drawn_edges.insert(edge) {
                 let done = std::mem::take(&mut line);
                 if done.len() > 1 {

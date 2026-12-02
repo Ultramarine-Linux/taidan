@@ -69,7 +69,9 @@ struct ScaleToScreen(Rc<OnceCell<slint::Weak<AppWindow>>>);
 
 impl ScaleToScreen {
     fn apply(&self, screen: (f64, f64)) {
-        let Some(ui) = self.0.get().and_then(slint::Weak::upgrade) else { return };
+        let Some(ui) = self.0.get().and_then(slint::Weak::upgrade) else {
+            return;
+        };
         let margin = 2. * f64::from(ui.get_shadow_margin());
         let scale = scale_for(((screen.0 - margin).max(1.), (screen.1 - margin).max(1.)));
         tracing::info!(?screen, scale, "Scaling the window to the screen");
@@ -117,7 +119,10 @@ pub fn select_scaling_backend() -> Rc<OnceCell<slint::Weak<AppWindow>>> {
         .with_winit_custom_application_handler(ScaleToScreen(Rc::clone(&ui)))
         .select();
     if let Err(e) = selected {
-        tracing::warn!(?e, "cannot select the backend, the window won't scale to the screen");
+        tracing::warn!(
+            ?e,
+            "cannot select the backend, the window won't scale to the screen"
+        );
     }
     ui
 }

@@ -237,8 +237,10 @@ const AP_SEC_KEY_MGMT_OWE: u32 = 0x800;
 const AP_SEC_KEY_MGMT_EAP_SUITE_B_192: u32 = 0x2000;
 const DEVICE_STATE_REASON_NO_SECRETS: u32 = 7;
 const DEVICE_STATE_REASON_SUPPLICANT_DISCONNECT: u32 = 8;
-const REASONS_BAD_SECRETS: [u32; 2] =
-    [DEVICE_STATE_REASON_NO_SECRETS, DEVICE_STATE_REASON_SUPPLICANT_DISCONNECT];
+const REASONS_BAD_SECRETS: [u32; 2] = [
+    DEVICE_STATE_REASON_NO_SECRETS,
+    DEVICE_STATE_REASON_SUPPLICANT_DISCONNECT,
+];
 const SECRET_FLAG_NOT_REQUIRED: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -353,10 +355,16 @@ impl Snapshot {
         net.set_ethernet(self.ethernet);
         net.set_wired(self.wired);
         net.set_connected_ssid(
-            self.networks.iter().find(|n| n.connected).map_or_default(|n| n.ssid.clone()),
+            self.networks
+                .iter()
+                .find(|n| n.connected)
+                .map_or_default(|n| n.ssid.clone()),
         );
         let model = net.get_networks();
-        if let Some(model) = model.as_any().downcast_ref::<slint::VecModel<WifiNetwork>>() {
+        if let Some(model) = model
+            .as_any()
+            .downcast_ref::<slint::VecModel<WifiNetwork>>()
+        {
             sync_model(model, self.networks, |n| n.ssid.clone());
         } else {
             net.set_networks(slint::ModelRc::new(slint::VecModel::from(self.networks)));
@@ -374,14 +382,42 @@ enum Radio {
 
 enum Cmd {
     Refresh,
-    Connect { ssid: String, password: String, visit: Visit },
-    ConnectEnterprise { login: EnterpriseLogin, tls_only: bool, visit: Visit },
-    ConnectHidden { ssid: String, key_mgmt: KeyMgmt, password: String, visit: Visit },
-    SetProxy { url: String, bypass: String, persist: bool, visit: Visit },
-    OpenPortal { proxy: Option<(String, String)>, visit: Visit },
+    Connect {
+        ssid: String,
+        password: String,
+        visit: Visit,
+    },
+    ConnectEnterprise {
+        login: EnterpriseLogin,
+        tls_only: bool,
+        visit: Visit,
+    },
+    ConnectHidden {
+        ssid: String,
+        key_mgmt: KeyMgmt,
+        password: String,
+        visit: Visit,
+    },
+    SetProxy {
+        url: String,
+        bypass: String,
+        persist: bool,
+        visit: Visit,
+    },
+    OpenPortal {
+        proxy: Option<(String, String)>,
+        visit: Visit,
+    },
     ClosePortal,
-    LoadIp { ssid: String, visit: Visit },
-    SaveIp { ssid: String, ip: IpSettings, visit: Visit },
+    LoadIp {
+        ssid: String,
+        visit: Visit,
+    },
+    SaveIp {
+        ssid: String,
+        ip: IpSettings,
+        visit: Visit,
+    },
     EnableWifi,
 }
 
@@ -547,7 +583,10 @@ impl NmSettings {
                 _ => return None,
             },
         };
-        Some((key_mgmt, self.get("802-11-wireless", "hidden") == Some(true)))
+        Some((
+            key_mgmt,
+            self.get("802-11-wireless", "hidden") == Some(true),
+        ))
     }
 }
 
@@ -571,7 +610,9 @@ impl Portal {
         if portal_child().is_some() {
             return true;
         }
-        let Some((mut cmd, request)) = portal_command(proxy, uri) else { return false };
+        let Some((mut cmd, request)) = portal_command(proxy, uri) else {
+            return false;
+        };
         let program = cmd.get_program().to_string_lossy().into_owned();
         let mut child = match cmd
             .spawn()
@@ -620,12 +661,18 @@ impl Portal {
             exited
         };
         let open = portal_child().is_some();
-        let behind_portal = manager.connectivity().is_ok_and(|c| c == CONNECTIVITY_PORTAL);
+        let behind_portal = manager
+            .connectivity()
+            .is_ok_and(|c| c == CONNECTIVITY_PORTAL);
         if !open && !behind_portal {
             self.checked = None;
             return false;
         }
-        if !closed && self.checked.is_some_and(|at| at.elapsed() < PORTAL_RECHECK_INTERVAL) {
+        if !closed
+            && self
+                .checked
+                .is_some_and(|at| at.elapsed() < PORTAL_RECHECK_INTERVAL)
+        {
             return open;
         }
         self.checked = Some(Instant::now());
@@ -709,16 +756,34 @@ impl Nm {
     fn handle(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::Refresh => self.refresh(),
-            Cmd::Connect { ssid, password, visit } => {
+            Cmd::Connect {
+                ssid,
+                password,
+                visit,
+            } => {
                 self.connect_and_report(ssid, &password, visit);
             }
-            Cmd::ConnectHidden { ssid, key_mgmt, password, visit } => {
+            Cmd::ConnectHidden {
+                ssid,
+                key_mgmt,
+                password,
+                visit,
+            } => {
                 self.connect_hidden(&ssid, key_mgmt, &password, visit);
             }
-            Cmd::ConnectEnterprise { login, tls_only, visit } => {
+            Cmd::ConnectEnterprise {
+                login,
+                tls_only,
+                visit,
+            } => {
                 self.connect_enterprise(login, tls_only, visit);
             }
-            Cmd::SetProxy { url, bypass, persist, visit } => {
+            Cmd::SetProxy {
+                url,
+                bypass,
+                persist,
+                visit,
+            } => {
                 self.set_proxy(url, bypass, persist, visit);
             }
             Cmd::OpenPortal { proxy, visit } => self.open_portal(proxy, visit),
@@ -759,7 +824,9 @@ impl Nm {
     }
 
     fn primary(&self) -> String {
-        self.manager.primary_connection().map_or_else(|_| "/".to_owned(), |p| p.as_str().to_owned())
+        self.manager
+            .primary_connection()
+            .map_or_else(|_| "/".to_owned(), |p| p.as_str().to_owned())
     }
 
     fn check_uri(&self) -> String {
@@ -794,7 +861,9 @@ impl Nm {
                     .and_then(|proxy| check_proxy(&proxy, &uri).map(|()| Some(proxy)))
             };
             push(&ui, move |net| {
-                let Some(proxy) = Dialog::Proxy.report(net, visit, res) else { return };
+                let Some(proxy) = Dialog::Proxy.report(net, visit, res) else {
+                    return;
+                };
                 let public = proxy.as_ref().map(libtaidan::proxy::Proxy::public_url);
                 net.set_proxy_public(public.unwrap_or_default().into());
                 let (url, bypass) = proxy.map_or_else(
@@ -813,14 +882,20 @@ impl Nm {
         if let Some(cmd) = self.deferred.pop_front() {
             return Ok(cmd);
         }
-        let rx = self.rx.as_ref().ok_or(mpsc::RecvTimeoutError::Disconnected)?;
+        let rx = self
+            .rx
+            .as_ref()
+            .ok_or(mpsc::RecvTimeoutError::Disconnected)?;
         rx.recv_timeout(timeout)
     }
 
     fn run_quick_cmds(&mut self) {
         let Some(rx) = self.rx.take() else { return };
         while let Ok(cmd) = rx.try_recv() {
-            let quick = matches!(cmd, Cmd::Refresh | Cmd::LoadIp { .. } | Cmd::SetProxy { .. });
+            let quick = matches!(
+                cmd,
+                Cmd::Refresh | Cmd::LoadIp { .. } | Cmd::SetProxy { .. }
+            );
             if quick && self.deferred.is_empty() {
                 self.handle(cmd);
             } else {
@@ -839,11 +914,15 @@ impl Nm {
     }
 
     fn ssid_of(&self, name: &str) -> Vec<u8> {
-        self.ap_named(name).map_or_else(|| name.as_bytes().to_vec(), |ap| ap.ssid.clone())
+        self.ap_named(name)
+            .map_or_else(|| name.as_bytes().to_vec(), |ap| ap.ssid.clone())
     }
 
     fn publish(&mut self) {
-        if self.scanning_until.is_some_and(|until| Instant::now() >= until) {
+        if self
+            .scanning_until
+            .is_some_and(|until| Instant::now() >= until)
+        {
             self.scanning_until = None;
             self.push(|net| net.set_scanning(false));
         }
@@ -911,8 +990,9 @@ impl Nm {
 
     fn scan(&self) {
         for dev in self.devices_of(DEVICE_TYPE_WIFI) {
-            if let Err(e) =
-                self.at::<nm::Wireless<'_>>(&dev).and_then(|w| w.request_scan(HashMap::new()))
+            if let Err(e) = self
+                .at::<nm::Wireless<'_>>(&dev)
+                .and_then(|w| w.request_scan(HashMap::new()))
             {
                 tracing::debug!(?e, ?dev, "cannot request wi-fi scan");
             }
@@ -924,17 +1004,25 @@ impl Nm {
     }
 
     fn saved(&self) -> Vec<OwnedObjectPath> {
-        self.settings().and_then(|s| s.list_connections()).unwrap_or_default()
+        self.settings()
+            .and_then(|s| s.list_connections())
+            .unwrap_or_default()
     }
 
     fn settings_of(&self, path: &ObjectPath<'_>) -> Option<NmSettings> {
-        self.at::<nm::SettingsConnection<'_>>(path).ok()?.get_settings().ok().map(NmSettings)
+        self.at::<nm::SettingsConnection<'_>>(path)
+            .ok()?
+            .get_settings()
+            .ok()
+            .map(NmSettings)
     }
 
     fn known(&self) -> HashMap<Vec<u8>, Vec<OwnedObjectPath>> {
         let mut known: HashMap<Vec<u8>, Vec<OwnedObjectPath>> = HashMap::new();
         for path in self.saved() {
-            let ssid = self.settings_of(&path).and_then(|s| s.get("802-11-wireless", "ssid"));
+            let ssid = self
+                .settings_of(&path)
+                .and_then(|s| s.get("802-11-wireless", "ssid"));
             if let Some(ssid) = ssid {
                 known.entry(ssid).or_default().push(path);
             }
@@ -954,7 +1042,9 @@ impl Nm {
         let mut aps: Vec<Ap> = vec![];
         let mut active = vec![];
         for dev in devs {
-            let Ok(wireless) = self.at::<nm::Wireless<'_>>(dev) else { continue };
+            let Ok(wireless) = self.at::<nm::Wireless<'_>>(dev) else {
+                continue;
+            };
             let read = |path: &ObjectPath<'_>| -> zbus::Result<Ap> {
                 let ap = self.at::<nm::AccessPoint<'_>>(path)?;
                 let ssid = ap.ssid()?;
@@ -995,7 +1085,10 @@ impl Nm {
     }
 
     fn snapshot(&mut self) -> Snapshot {
-        let portal = self.manager.connectivity().is_ok_and(|c| c == CONNECTIVITY_PORTAL);
+        let portal = self
+            .manager
+            .connectivity()
+            .is_ok_and(|c| c == CONNECTIVITY_PORTAL);
         let state = match self.manager.state().unwrap_or_default() {
             _ if portal => NetState::Portal,
             70 => NetState::Online,
@@ -1018,8 +1111,10 @@ impl Nm {
             wifi: !devs.is_empty(),
             radio,
             ethernet: !ethernet_devices.is_empty(),
-            wired: (ethernet_devices.iter())
-                .any(|path| self.device_state(path).is_ok_and(|s| s == DEVICE_STATE_ACTIVATED)),
+            wired: (ethernet_devices.iter()).any(|path| {
+                self.device_state(path)
+                    .is_ok_and(|s| s == DEVICE_STATE_ACTIVATED)
+            }),
             networks: vec![],
         };
         if devs.is_empty() {
@@ -1039,15 +1134,21 @@ impl Nm {
             })
             .collect();
         snap.networks.sort_by(|a, b| {
-            (b.connected, b.strength).cmp(&(a.connected, a.strength)).then(a.ssid.cmp(&b.ssid))
+            (b.connected, b.strength)
+                .cmp(&(a.connected, a.strength))
+                .then(a.ssid.cmp(&b.ssid))
         });
-        self.seen_key_mgmt.extend(aps.iter().map(|ap| (ap.ssid.clone(), ap.key_mgmt)));
+        self.seen_key_mgmt
+            .extend(aps.iter().map(|ap| (ap.ssid.clone(), ap.key_mgmt)));
         self.aps = aps;
         snap
     }
 
     fn delete(&self, path: &ObjectPath<'_>) {
-        if let Err(e) = self.at::<nm::SettingsConnection<'_>>(path).and_then(|c| c.delete()) {
+        if let Err(e) = self
+            .at::<nm::SettingsConnection<'_>>(path)
+            .and_then(|c| c.delete())
+        {
             tracing::warn!(?e, ?path, "cannot delete connection");
         }
     }
@@ -1068,8 +1169,10 @@ impl Nm {
         mut watch: Option<zbus::proxy::SignalStream<'static>>,
     ) -> Result<(), Failure> {
         let deadline = Instant::now() + CONNECT_TIMEOUT;
-        let (active, dev) =
-            (self.at::<nm::ActiveConnection<'_>>(path), self.at::<nm::Device<'_>>(dev));
+        let (active, dev) = (
+            self.at::<nm::ActiveConnection<'_>>(path),
+            self.at::<nm::Device<'_>>(dev),
+        );
         let mut reason = 0;
         let mut drain = |reason: &mut u32| {
             let Some(watch) = &mut watch else { return };
@@ -1114,7 +1217,11 @@ impl Nm {
             reason = dev.state_reason().map_or(0, |(_, r)| r);
         }
         tracing::warn!(reason, "connection failed");
-        Err(if REASONS_BAD_SECRETS.contains(&reason) { FAILED_SECRETS } else { FAILED })
+        Err(if REASONS_BAD_SECRETS.contains(&reason) {
+            FAILED_SECRETS
+        } else {
+            FAILED
+        })
     }
 
     fn add_and_connect(
@@ -1153,8 +1260,10 @@ impl Nm {
     ) -> Result<(), Failure> {
         let root = ObjectPath::from_static_str_unchecked("/");
         let watch = self.watch(dev);
-        let (conn, active) =
-            self.manager.add_and_activate_connection(settings, dev, &root).map_err(|e| {
+        let (conn, active) = self
+            .manager
+            .add_and_activate_connection(settings, dev, &root)
+            .map_err(|e| {
                 tracing::error!(?e, "cannot add connection");
                 FAILED
             })?;
@@ -1177,10 +1286,13 @@ impl Nm {
     fn activate(&mut self, conn: &ObjectPath<'_>, dev: &ObjectPath<'_>) -> Result<(), Failure> {
         let root = ObjectPath::from_static_str_unchecked("/");
         let watch = self.watch(dev);
-        let active = self.manager.activate_connection(conn, dev, &root).map_err(|e| {
-            tracing::error!(?e, "cannot activate connection");
-            FAILED
-        })?;
+        let active = self
+            .manager
+            .activate_connection(conn, dev, &root)
+            .map_err(|e| {
+                tracing::error!(?e, "cannot activate connection");
+                FAILED
+            })?;
         self.wait(&active, dev, watch)
     }
 
@@ -1290,11 +1402,18 @@ impl Nm {
     }
 
     fn active_on(&self, dev: &ObjectPath<'_>) -> Option<OwnedObjectPath> {
-        let active = self.at::<nm::Device<'_>>(dev).ok()?.active_connection().ok()?;
+        let active = self
+            .at::<nm::Device<'_>>(dev)
+            .ok()?
+            .active_connection()
+            .ok()?;
         if active.as_str() == "/" {
             return None;
         }
-        self.at::<nm::ActiveConnection<'_>>(&active).ok()?.connection().ok()
+        self.at::<nm::ActiveConnection<'_>>(&active)
+            .ok()?
+            .connection()
+            .ok()
     }
 
     fn ethernet_connection(&self, dev: &ObjectPath<'_>) -> Option<OwnedObjectPath> {
@@ -1309,7 +1428,9 @@ impl Nm {
                     .ok()
                     .and_then(|a| parse_mac(&a));
                 self.saved().into_iter().find(|path| {
-                    let Some(s) = self.settings_of(path) else { return false };
+                    let Some(s) = self.settings_of(path) else {
+                        return false;
+                    };
                     let is_port = ["controller", "master"]
                         .iter()
                         .any(|key| s.str("connection", key).is_some_and(|c| !c.is_empty()));
@@ -1336,9 +1457,16 @@ impl Nm {
     }
 
     fn load_ip(&self, ssid: &str) -> IpConfig {
-        let settings = self.ip_connection(ssid).and_then(|path| self.settings_of(&path));
+        let settings = self
+            .ip_connection(ssid)
+            .and_then(|path| self.settings_of(&path));
         settings.map_or_else(
-            || self.pending_ip.get(&self.ssid_of(ssid)).cloned().unwrap_or_default(),
+            || {
+                self.pending_ip
+                    .get(&self.ssid_of(ssid))
+                    .cloned()
+                    .unwrap_or_default()
+            },
             |settings| IpConfig::from_settings(&settings),
         )
     }
@@ -1370,8 +1498,10 @@ impl Nm {
             }
         }
         // NetworkManager refuses DNS servers without IPv6 addressing
-        let no_v6 =
-            matches!(settings.str("ipv6", "method"), Some("ignore" | "disabled" | "link-local"));
+        let no_v6 = matches!(
+            settings.str("ipv6", "method"),
+            Some("ignore" | "disabled" | "link-local")
+        );
         for (name, values) in ip.sections() {
             let v6 = name == "ipv6";
             if v6 && no_v6 {
@@ -1419,10 +1549,19 @@ impl Nm {
         } else {
             let mut settings = wired_settings("Wired connection", None);
             settings.extend(ip.sections());
-            self.settings().map_err(failed)?.add_connection(settings).map_err(failed)?
+            self.settings()
+                .map_err(failed)?
+                .add_connection(settings)
+                .map_err(failed)?
         };
-        let plugged = self.device_state(&dev).is_ok_and(|s| s >= DEVICE_STATE_DISCONNECTED);
-        if plugged { self.activate(&conn, &dev).map_err(|_| FAILED_IP_RECONNECT) } else { Ok(()) }
+        let plugged = self
+            .device_state(&dev)
+            .is_ok_and(|s| s >= DEVICE_STATE_DISCONNECTED);
+        if plugged {
+            self.activate(&conn, &dev).map_err(|_| FAILED_IP_RECONNECT)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -1433,17 +1572,24 @@ fn wifi_settings<'a>(
     password: &'a str,
     hidden: bool,
 ) -> nm::ConnSettings<'a> {
-    let mut wifi =
-        HashMap::from([("ssid", Value::from(ssid.to_vec())), ("mode", "infrastructure".into())]);
+    let mut wifi = HashMap::from([
+        ("ssid", Value::from(ssid.to_vec())),
+        ("mode", "infrastructure".into()),
+    ]);
     if hidden {
         wifi.insert("hidden", true.into());
     }
     let mut settings = HashMap::from([
-        ("connection", HashMap::from([("id", name.into()), ("type", "802-11-wireless".into())])),
+        (
+            "connection",
+            HashMap::from([("id", name.into()), ("type", "802-11-wireless".into())]),
+        ),
         ("802-11-wireless", wifi),
     ]);
     settings.extend(
-        key_mgmt.security_section(password).map(|section| ("802-11-wireless-security", section)),
+        key_mgmt
+            .security_section(password)
+            .map(|section| ("802-11-wireless-security", section)),
     );
     settings
 }
@@ -1451,14 +1597,19 @@ fn wifi_settings<'a>(
 fn wired_settings(id: &str, priority: Option<i32>) -> nm::ConnSettings<'_> {
     let mut connection = HashMap::from([("id", id.into()), ("type", "802-3-ethernet".into())]);
     connection.extend(priority.map(|p| ("autoconnect-priority", Value::from(p))));
-    HashMap::from([("connection", connection), ("802-3-ethernet", HashMap::new())])
+    HashMap::from([
+        ("connection", connection),
+        ("802-3-ethernet", HashMap::new()),
+    ])
 }
 
 const WIRED_8021X_ID: &str = "Wired 802.1X";
 const ABOVE_DEFAULT_WIRED_PRIORITY: i32 = 10;
 
 fn realm(username: &str) -> &str {
-    username.rsplit_once('@').map_or("", |(_, realm)| realm.trim())
+    username
+        .rsplit_once('@')
+        .map_or("", |(_, realm)| realm.trim())
 }
 
 fn enterprise_settings<'a>(
@@ -1470,8 +1621,11 @@ fn enterprise_settings<'a>(
     let mut settings = if login.wired {
         wired_settings(WIRED_8021X_ID, Some(ABOVE_DEFAULT_WIRED_PRIORITY))
     } else {
-        let key_mgmt =
-            if key_mgmt == KeyMgmt::EnterpriseSuiteB { key_mgmt } else { KeyMgmt::Enterprise };
+        let key_mgmt = if key_mgmt == KeyMgmt::EnterpriseSuiteB {
+            key_mgmt
+        } else {
+            KeyMgmt::Enterprise
+        };
         wifi_settings(ssid, &login.ssid, key_mgmt, "", hidden)
     };
     settings.insert("802-1x", eap_settings(login));
@@ -1499,9 +1653,15 @@ fn eap_settings(login: &EnterpriseLogin) -> HashMap<&'static str, Value<'_>> {
     if login.method != EapMethod::Tls {
         x.insert("password", login.password.as_str().into());
     }
-    if matches!(login.method, EapMethod::Peap | EapMethod::Ttls | EapMethod::Fast) {
+    if matches!(
+        login.method,
+        EapMethod::Peap | EapMethod::Ttls | EapMethod::Fast
+    ) {
         if !login.anonymous_identity.is_empty() {
-            x.insert("anonymous-identity", login.anonymous_identity.as_str().into());
+            x.insert(
+                "anonymous-identity",
+                login.anonymous_identity.as_str().into(),
+            );
         }
         let (key, inner) = match (login.method, login.inner.as_str()) {
             (EapMethod::Ttls, "mschapv2-plain") => ("phase2-auth", "mschapv2"),
@@ -1511,9 +1671,15 @@ fn eap_settings(login: &EnterpriseLogin) -> HashMap<&'static str, Value<'_>> {
         x.insert(key, inner.into());
     }
     if login.method == EapMethod::Peap && matches!(login.peap_version, 1 | 2) {
-        x.insert("phase1-peapver", (login.peap_version - 1).to_string().into());
+        x.insert(
+            "phase1-peapver",
+            (login.peap_version - 1).to_string().into(),
+        );
     }
-    if matches!(login.method, EapMethod::Peap | EapMethod::Ttls | EapMethod::Tls) {
+    if matches!(
+        login.method,
+        EapMethod::Peap | EapMethod::Ttls | EapMethod::Tls
+    ) {
         match login.ca {
             CaSource::System => {
                 x.insert("system-ca-certs", true.into());
@@ -1529,17 +1695,29 @@ fn eap_settings(login: &EnterpriseLogin) -> HashMap<&'static str, Value<'_>> {
     }
     if login.method == EapMethod::Tls {
         x.insert("client-cert", cert_path(&login.client_cert));
-        let key_or_pkcs12_bundle =
-            if login.private_key.is_empty() { &login.client_cert } else { &login.private_key };
+        let key_or_pkcs12_bundle = if login.private_key.is_empty() {
+            &login.client_cert
+        } else {
+            &login.private_key
+        };
         x.insert("private-key", cert_path(key_or_pkcs12_bundle));
         if login.private_key_password.is_empty() {
-            x.insert("private-key-password-flags", Value::from(SECRET_FLAG_NOT_REQUIRED));
+            x.insert(
+                "private-key-password-flags",
+                Value::from(SECRET_FLAG_NOT_REQUIRED),
+            );
         } else {
-            x.insert("private-key-password", login.private_key_password.as_str().into());
+            x.insert(
+                "private-key-password",
+                login.private_key_password.as_str().into(),
+            );
         }
     }
     if login.method == EapMethod::Fast {
-        x.insert("phase1-fast-provisioning", login.fast_provisioning.to_string().into());
+        x.insert(
+            "phase1-fast-provisioning",
+            login.fast_provisioning.to_string().into(),
+        );
         if !login.pac_file.is_empty() {
             x.insert("pac-file", login.pac_file.as_str().into());
         }
@@ -1550,7 +1728,10 @@ fn eap_settings(login: &EnterpriseLogin) -> HashMap<&'static str, Value<'_>> {
 use libtaidan::helper::CERT_DIR;
 
 fn is_pkcs12(path: &str) -> bool {
-    let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
     ext.eq_ignore_ascii_case("p12") || ext.eq_ignore_ascii_case("pfx")
 }
 
@@ -1582,9 +1763,15 @@ impl Certs {
             if !std::path::Path::new(CERT_DIR).join(&self.network).is_dir() {
                 return;
             }
-            libtaidan::Verb::PruneCerts { network, keep: self.attempt.clone() }
+            libtaidan::Verb::PruneCerts {
+                network,
+                keep: self.attempt.clone(),
+            }
         } else if let Some(attempt) = &self.attempt {
-            libtaidan::Verb::RemoveCertAttempt { network, attempt: attempt.clone() }
+            libtaidan::Verb::RemoveCertAttempt {
+                network,
+                attempt: attempt.clone(),
+            }
         } else {
             return;
         };
@@ -1601,7 +1788,10 @@ fn install_certs(login: &mut EnterpriseLogin) -> Result<Certs, Failure> {
         .unwrap_or_default()
         .as_nanos()
         .to_string();
-    let mut certs = Certs { network: network.clone(), attempt: None };
+    let mut certs = Certs {
+        network: network.clone(),
+        attempt: None,
+    };
     let files = [
         ("ca", &mut login.ca_cert),
         ("client", &mut login.client_cert),
@@ -1615,8 +1805,9 @@ fn install_certs(login: &mut EnterpriseLogin) -> Result<Certs, Failure> {
         let file = format!("{kind}{}", helper_accepted_extension(path));
         let dest = format!("{CERT_DIR}/{network}/{stamp}/{file}");
         certs.attempt = Some(stamp.clone());
-        let res =
-            std::fs::read(path.as_str()).map_err(libtaidan::prelude::Err::Io).and_then(|content| {
+        let res = std::fs::read(path.as_str())
+            .map_err(libtaidan::prelude::Err::Io)
+            .and_then(|content| {
                 let verb = libtaidan::Verb::InstallCert {
                     network: network.clone(),
                     attempt: stamp.clone(),
@@ -1645,7 +1836,9 @@ fn helper_accepted_extension(path: &str) -> String {
 const CERT_EXTS: [&str; 7] = ["der", "pem", "crt", "cer", "p12", "pfx", "key"];
 
 fn list_dir(dir: &std::path::Path, pac: bool, all: bool) -> Vec<crate::ui::FileEntry> {
-    let Ok(read) = std::fs::read_dir(dir) else { return vec![] };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut entries = read
         .filter_map(Result::ok)
         .filter_map(|entry| {
@@ -1654,12 +1847,19 @@ fn list_dir(dir: &std::path::Path, pac: bool, all: bool) -> Vec<crate::ui::FileE
                 return None;
             }
             let is_dir = entry.path().is_dir();
-            let ext =
-                entry.path().extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+            let ext = entry
+                .path()
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
             let wanted = all
-                || ext.is_some_and(
-                    |e| if pac { e == "pac" } else { CERT_EXTS.contains(&e.as_str()) },
-                );
+                || ext.is_some_and(|e| {
+                    if pac {
+                        e == "pac"
+                    } else {
+                        CERT_EXTS.contains(&e.as_str())
+                    }
+                });
             (is_dir || wanted).then(|| crate::ui::FileEntry {
                 name: name.into(),
                 path: entry.path().to_string_lossy().as_ref().into(),
@@ -1698,7 +1898,12 @@ fn browse_places() -> Vec<crate::ui::FileEntry> {
 fn check_proxy(proxy: &libtaidan::proxy::Proxy, uri: &str) -> Result<(), Failure> {
     let client = proxy.client().map_err(|_| PROXY_INVALID)?;
     let res = crate::RT.block_on(async {
-        client.get(uri).timeout(Duration::from_secs(15)).send().await?.error_for_status()
+        client
+            .get(uri)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await?
+            .error_for_status()
     });
     res.map(|_| ()).map_err(|e| {
         tracing::warn!(?e, uri, "cannot reach the internet through the proxy");
@@ -1730,13 +1935,25 @@ struct IpConfig {
     dns6: Vec<Ipv6Addr>,
 }
 
-const IP_KEYS: [&str; 7] =
-    ["method", "addresses", "address-data", "gateway", "dns", "dns-data", "ignore-auto-dns"];
+const IP_KEYS: [&str; 7] = [
+    "method",
+    "addresses",
+    "address-data",
+    "gateway",
+    "dns",
+    "dns-data",
+    "ignore-auto-dns",
+];
 
 impl IpConfig {
     fn parse(ip: &IpSettings) -> Result<Self, Failure> {
         let mut cfg = Self::default();
-        for server in ip.dns.split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()) {
+        for server in ip
+            .dns
+            .split([',', ' '])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             match server.parse() {
                 Ok(IpAddr::V4(addr)) => cfg.dns4.push(addr),
                 Ok(IpAddr::V6(addr)) => cfg.dns6.push(addr),
@@ -1746,8 +1963,11 @@ impl IpConfig {
         if !ip.manual {
             return Ok(cfg);
         }
-        let (addr, prefix) =
-            ip.address.trim().split_once('/').unwrap_or_else(|| (ip.address.trim(), "24"));
+        let (addr, prefix) = ip
+            .address
+            .trim()
+            .split_once('/')
+            .unwrap_or_else(|| (ip.address.trim(), "24"));
         let addr = addr.parse().map_err(|_| "page-internet-ip-error-address")?;
         let prefix = (prefix.parse().ok())
             .filter(|p| (1..=32).contains(p))
@@ -1769,7 +1989,10 @@ impl IpConfig {
             .collect::<Vec<_>>()
             .join(", ");
         let Some((addr, prefix, gateway)) = self.manual else {
-            return IpSettings { dns: dns.into(), ..Default::default() };
+            return IpSettings {
+                dns: dns.into(),
+                ..Default::default()
+            };
         };
         IpSettings {
             manual: true,
@@ -1796,9 +2019,17 @@ impl IpConfig {
             v4.insert("method", "auto".into());
         }
         // NetworkManager wants these as integers in network byte order
-        let dns4 = self.dns4.iter().map(|a| u32::from_ne_bytes(a.octets())).collect::<Vec<_>>();
+        let dns4 = self
+            .dns4
+            .iter()
+            .map(|a| u32::from_ne_bytes(a.octets()))
+            .collect::<Vec<_>>();
         v4.insert("dns", dns4.into());
-        let dns6 = self.dns6.iter().map(|a| a.octets().to_vec()).collect::<Vec<_>>();
+        let dns6 = self
+            .dns6
+            .iter()
+            .map(|a| a.octets().to_vec())
+            .collect::<Vec<_>>();
         let v6 = HashMap::from([
             ("method", "auto".into()),
             ("ignore-auto-dns", Value::from(custom_dns)),
@@ -1814,11 +2045,17 @@ impl IpConfig {
             if settings.value(section, "dns-data").is_some() {
                 let data = settings.get::<Vec<String>>(section, "dns-data")?;
                 return Some(
-                    data.iter().filter_map(|s| s.split('#').next()?.parse().ok()).collect(),
+                    data.iter()
+                        .filter_map(|s| s.split('#').next()?.parse().ok())
+                        .collect(),
                 );
             }
             if let Some(v4) = settings.get::<Vec<u32>>(section, "dns") {
-                return Some(v4.into_iter().map(|n| IpAddr::from(n.to_ne_bytes())).collect());
+                return Some(
+                    v4.into_iter()
+                        .map(|n| IpAddr::from(n.to_ne_bytes()))
+                        .collect(),
+                );
             }
             let v6 = settings.get::<Vec<Vec<u8>>>(section, "dns")?;
             Some(
@@ -1839,8 +2076,12 @@ impl IpConfig {
         let first = (settings.get::<Vec<HashMap<String, OwnedValue>>>("ipv4", "address-data"))
             .and_then(|addrs| addrs.into_iter().next());
         let Some(first) = first else { return cfg };
-        let addr = first.get("address").and_then(|a| a.downcast_ref::<&str>().ok()?.parse().ok());
-        let prefix = first.get("prefix").and_then(|p| p.downcast_ref::<u32>().ok());
+        let addr = first
+            .get("address")
+            .and_then(|a| a.downcast_ref::<&str>().ok()?.parse().ok());
+        let prefix = first
+            .get("prefix")
+            .and_then(|p| p.downcast_ref::<u32>().ok());
         let gateway = settings.str("ipv4", "gateway").and_then(|g| g.parse().ok());
         if let (Some(addr), Some(prefix)) = (addr, prefix) {
             cfg.manual = Some((addr, prefix, gateway));
@@ -1860,11 +2101,22 @@ fn portal_command(
     proxy: Option<(String, String)>,
     uri: &str,
 ) -> Option<(std::process::Command, Vec<u8>)> {
-    let runtime = std::env::var("XDG_RUNTIME_DIR").ok().filter(|d| d.starts_with('/'))?;
-    let display = std::env::var("WAYLAND_DISPLAY").ok().filter(|d| !d.is_empty())?;
-    let socket = if display.starts_with('/') { display } else { format!("{runtime}/{display}") };
+    let runtime = std::env::var("XDG_RUNTIME_DIR")
+        .ok()
+        .filter(|d| d.starts_with('/'))?;
+    let display = std::env::var("WAYLAND_DISPLAY")
+        .ok()
+        .filter(|d| !d.is_empty())?;
+    let socket = if display.starts_with('/') {
+        display
+    } else {
+        format!("{runtime}/{display}")
+    };
     if !fits_bind_paths(&socket) {
-        tracing::error!(socket, "cannot give the portal browser a display at this path");
+        tracing::error!(
+            socket,
+            "cannot give the portal browser a display at this path"
+        );
         return None;
     }
     let acl = format!("u:{PORTAL_USER}:rw");
@@ -1875,7 +2127,11 @@ fn portal_command(
     {
         Ok(status) if status.success() => {}
         res => {
-            tracing::error!(?res, socket, "cannot let the portal browser use the display");
+            tracing::error!(
+                ?res,
+                socket,
+                "cannot let the portal browser use the display"
+            );
             return None;
         }
     }
@@ -1884,7 +2140,11 @@ fn portal_command(
     }
     let lang = std::env::var("LANG").ok();
     let proxy = proxy.and_then(|(url, bypass)| libtaidan::proxy::Proxy::new(&url, &bypass));
-    let verb = libtaidan::Verb::StartPortal { socket, lang, uri: uri.to_owned() };
+    let verb = libtaidan::Verb::StartPortal {
+        socket,
+        lang,
+        uri: uri.to_owned(),
+    };
     let mut cmd = libtaidan::helper::std_command(&verb);
     let stdin = libtaidan::helper::stdin_with_proxy(&verb, &[], proxy.as_ref());
     cmd.stdin(std::process::Stdio::piped());
@@ -1902,7 +2162,9 @@ fn stop_portal_unit() -> libtaidan::prelude::Res<()> {
 }
 
 fn kill_portal() {
-    let Some(mut child) = portal_child().take() else { return };
+    let Some(mut child) = portal_child().take() else {
+        return;
+    };
     if let Err(e) = stop_portal_unit() {
         tracing::warn!(?e, "cannot stop the captive portal browser");
     }
@@ -1925,7 +2187,11 @@ fn device_hostname(name: &str, username: &str) -> String {
         return hostname;
     }
     let user = derive_hostname(username);
-    if user.is_empty() { String::new() } else { derive_hostname(&format!("{user}-pc")) }
+    if user.is_empty() {
+        String::new()
+    } else {
+        derive_hostname(&format!("{user}-pc"))
+    }
 }
 
 fn derive_hostname(name: &str) -> String {
@@ -2006,14 +2272,21 @@ fn connect_nm(ui: &slint::Weak<AppWindow>, rx: &mpsc::Receiver<Cmd>) -> Option<N
 }
 
 fn run_worker(ui: &slint::Weak<AppWindow>, rx: mpsc::Receiver<Cmd>) {
-    let Some(mut nm) = connect_nm(ui, &rx) else { return };
+    let Some(mut nm) = connect_nm(ui, &rx) else {
+        return;
+    };
     nm.rx = Some(rx);
     nm.scan();
     nm.publish();
     while !SHUT_DOWN.get() {
-        let poll = if ON_PAGE.get() { POLL_ON_PAGE } else { POLL_OFF_PAGE };
-        let timeout = (nm.scanning_until)
-            .map_or(poll, |until| until.saturating_duration_since(Instant::now()).min(poll));
+        let poll = if ON_PAGE.get() {
+            POLL_ON_PAGE
+        } else {
+            POLL_OFF_PAGE
+        };
+        let timeout = (nm.scanning_until).map_or(poll, |until| {
+            until.saturating_duration_since(Instant::now()).min(poll)
+        });
         match nm.next_cmd(timeout) {
             Ok(cmd) => nm.handle(cmd),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -2030,12 +2303,16 @@ fn browse(ui: &slint::Weak<AppWindow>, dir: &str, pac: bool, all: bool) {
     std::thread::spawn(move || {
         let places = browse_places();
         let dir = if dir.is_empty() {
-            places.first().map_or_else(|| "/".to_owned(), |p| p.path.to_string())
+            places
+                .first()
+                .map_or_else(|| "/".to_owned(), |p| p.path.to_string())
         } else {
             dir
         };
         let path = std::path::Path::new(&dir);
-        let parent = path.parent().map_or_default(|p| p.to_string_lossy().into_owned());
+        let parent = path
+            .parent()
+            .map_or_default(|p| p.to_string_lossy().into_owned());
         let entries = list_dir(path, pac, all);
         push(&ui, move |net| {
             if !LATEST.is_current(this) {
@@ -2104,9 +2381,10 @@ fn init_helpers(net: &Network<'_>) {
     net.on_is_pkcs12(|path| is_pkcs12(&path));
     net.on_trim(|text| text.trim().into());
     net.on_file_name(|path| {
-        std::path::Path::new(path.as_str())
-            .file_name()
-            .map_or_else(|| path.clone(), |name| name.to_string_lossy().as_ref().into())
+        std::path::Path::new(path.as_str()).file_name().map_or_else(
+            || path.clone(),
+            |name| name.to_string_lossy().as_ref().into(),
+        )
     });
 }
 
@@ -2125,16 +2403,20 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, net: &Network<'_>) {
         password: password.into(),
         visit: PAGE_VISIT.current(),
     }));
-    net.on_connect_hidden(fwd!(worker, |ssid, security, password, visit| Cmd::ConnectHidden {
-        ssid: ssid.into(),
-        key_mgmt: security.into(),
-        password: password.into(),
-        visit,
+    net.on_connect_hidden(fwd!(worker, |ssid, security, password, visit| {
+        Cmd::ConnectHidden {
+            ssid: ssid.into(),
+            key_mgmt: security.into(),
+            password: password.into(),
+            visit,
+        }
     }));
-    net.on_connect_enterprise(fwd!(worker, |login, tls_only, visit| Cmd::ConnectEnterprise {
-        login,
-        tls_only,
-        visit
+    net.on_connect_enterprise(fwd!(worker, |login, tls_only, visit| {
+        Cmd::ConnectEnterprise {
+            login,
+            tls_only,
+            visit,
+        }
     }));
     net.on_set_proxy(fwd!(worker, |url, bypass, persist, visit| Cmd::SetProxy {
         url: url.trim().into(),
@@ -2142,8 +2424,15 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, net: &Network<'_>) {
         persist,
         visit,
     }));
-    net.on_load_ip(fwd!(worker, |ssid, visit| Cmd::LoadIp { ssid: ssid.into(), visit }));
-    net.on_save_ip(fwd!(worker, |ssid, ip, visit| Cmd::SaveIp { ssid: ssid.into(), ip, visit }));
+    net.on_load_ip(fwd!(worker, |ssid, visit| Cmd::LoadIp {
+        ssid: ssid.into(),
+        visit
+    }));
+    net.on_save_ip(fwd!(worker, |ssid, ip, visit| Cmd::SaveIp {
+        ssid: ssid.into(),
+        ip,
+        visit
+    }));
     net.on_open_portal(fwd!(worker, |url, bypass| Cmd::OpenPortal {
         proxy: (!url.is_empty()).then(|| (url.into(), bypass.into())),
         visit: PAGE_VISIT.current(),
@@ -2171,7 +2460,9 @@ fn save(net: &Network<'_>) {
     net.set_enterprise_open(false);
     let mut settings = crate::SETTINGS.write();
     settings.proxy = libtaidan::proxy::Proxy::new(&net.get_proxy_url(), &net.get_proxy_bypass());
-    net.get_device_name().trim().clone_into(&mut settings.device_name);
+    net.get_device_name()
+        .trim()
+        .clone_into(&mut settings.device_name);
     settings.hostname = net.get_hostname().into();
 }
 
@@ -2227,8 +2518,14 @@ mod tests {
         assert!(!s["802-11-wireless"].contains_key("hidden"));
         let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", true);
         assert_eq!(s["802-11-wireless"]["hidden"], Value::from(true));
-        assert_eq!(s["802-11-wireless-security"]["key-mgmt"], Value::from("sae"));
-        assert_eq!(s["802-11-wireless-security"]["psk"], Value::from("hunter22"));
+        assert_eq!(
+            s["802-11-wireless-security"]["key-mgmt"],
+            Value::from("sae")
+        );
+        assert_eq!(
+            s["802-11-wireless-security"]["psk"],
+            Value::from("hunter22")
+        );
         let s = wifi_settings(b"Cafe", "Cafe", KeyMgmt::Open, "", true);
         assert!(!s.contains_key("802-11-wireless-security"));
     }
@@ -2282,9 +2579,16 @@ mod tests {
             KeyMgmt::Psk
         );
         assert_eq!(KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_SAE), KeyMgmt::Sae);
-        assert_eq!(KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_802_1X), KeyMgmt::Enterprise);
         assert_eq!(
-            KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_802_1X | AP_SEC_KEY_MGMT_EAP_SUITE_B_192),
+            KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_802_1X),
+            KeyMgmt::Enterprise
+        );
+        assert_eq!(
+            KeyMgmt::from_flags(
+                1,
+                0,
+                AP_SEC_KEY_MGMT_802_1X | AP_SEC_KEY_MGMT_EAP_SUITE_B_192
+            ),
             KeyMgmt::Enterprise
         );
         assert_eq!(
@@ -2294,12 +2598,20 @@ mod tests {
     }
 
     fn ip(manual: bool, address: &str, gateway: &str, dns: &str) -> IpSettings {
-        IpSettings { manual, address: address.into(), gateway: gateway.into(), dns: dns.into() }
+        IpSettings {
+            manual,
+            address: address.into(),
+            gateway: gateway.into(),
+            dns: dns.into(),
+        }
     }
 
     #[test]
     fn ip_parse_errors() {
-        assert_eq!(IpConfig::parse(&ip(false, "", "", "")), Ok(IpConfig::default()));
+        assert_eq!(
+            IpConfig::parse(&ip(false, "", "", "")),
+            Ok(IpConfig::default())
+        );
         assert_eq!(
             IpConfig::parse(&ip(false, "", "", "1.1.1.1, nope")),
             Err("page-internet-ip-error-dns")
@@ -2320,7 +2632,12 @@ mod tests {
 
     #[test]
     fn ip_round_trips_through_nm_settings() {
-        let typed = ip(true, "192.168.1.20/24", "192.168.1.1", "1.1.1.1 2606:4700:4700::1111");
+        let typed = ip(
+            true,
+            "192.168.1.20/24",
+            "192.168.1.1",
+            "1.1.1.1 2606:4700:4700::1111",
+        );
         let cfg = IpConfig::parse(&typed).unwrap();
         assert_eq!(IpConfig::from_settings(&owned(cfg.sections().into())), cfg);
         let shown = cfg.display();
@@ -2359,12 +2676,18 @@ mod tests {
         let x = &s["802-1x"];
         assert_eq!(x["eap"], Value::from(vec!["peap"]));
         assert_eq!(x["phase2-auth"], Value::from("mschapv2"));
-        assert_eq!(x["anonymous-identity"], Value::from("anonymous@uni.example.edu"));
+        assert_eq!(
+            x["anonymous-identity"],
+            Value::from("anonymous@uni.example.edu")
+        );
         assert_eq!(x["domain-suffix-match"], Value::from("uni.example.edu"));
         assert_eq!(x["system-ca-certs"], Value::from(true));
         assert!(!x.contains_key("phase1-peapver"));
         assert!(!s["802-11-wireless"].contains_key("hidden"));
-        assert_eq!(s["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
+        assert_eq!(
+            s["802-11-wireless-security"]["key-mgmt"],
+            Value::from("wpa-eap")
+        );
         let suite_b = enterprise_settings(&login, b"eduroam", false, KeyMgmt::EnterpriseSuiteB);
         assert_eq!(
             suite_b["802-11-wireless-security"]["key-mgmt"],
@@ -2373,8 +2696,14 @@ mod tests {
         let hidden = enterprise_settings(&login, b"eduroam", true, KeyMgmt::Enterprise);
         assert_eq!(hidden["802-11-wireless"]["hidden"], Value::from(true));
         let psk = enterprise_settings(&login, b"x", false, KeyMgmt::Psk);
-        assert_eq!(psk["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
-        let wired = EnterpriseLogin { wired: true, ..login };
+        assert_eq!(
+            psk["802-11-wireless-security"]["key-mgmt"],
+            Value::from("wpa-eap")
+        );
+        let wired = EnterpriseLogin {
+            wired: true,
+            ..login
+        };
         let s = enterprise_settings(&wired, &[], false, KeyMgmt::Enterprise);
         assert_eq!(s["connection"]["type"], Value::from("802-3-ethernet"));
         assert!(!s.contains_key("802-11-wireless-security"));
@@ -2408,7 +2737,10 @@ mod tests {
         l.ca_cert = "/etc/pki/taidan/8021x/x-ca.pem".into();
         let x = eap_settings(&l);
         assert_eq!(x["phase1-peapver"], Value::from("1"));
-        assert_eq!(x["ca-cert"], Value::from(b"file:///etc/pki/taidan/8021x/x-ca.pem\0".to_vec()));
+        assert_eq!(
+            x["ca-cert"],
+            Value::from(b"file:///etc/pki/taidan/8021x/x-ca.pem\0".to_vec())
+        );
         assert!(!x.contains_key("system-ca-certs"));
         l.ca = CaSource::None;
         let x = eap_settings(&l);
@@ -2420,8 +2752,14 @@ mod tests {
         assert_eq!(KeyMgmt::Psk.check_password("short"), Err(FAILED_PSK_LENGTH));
         assert_eq!(KeyMgmt::Psk.check_password("12345678"), Ok(()));
         assert_eq!(KeyMgmt::Psk.check_password(&"a".repeat(64)), Ok(()));
-        assert_eq!(KeyMgmt::Psk.check_password(&"g".repeat(64)), Err(FAILED_PSK_LENGTH));
-        assert_eq!(KeyMgmt::Psk.check_password(&"a".repeat(65)), Err(FAILED_PSK_LENGTH));
+        assert_eq!(
+            KeyMgmt::Psk.check_password(&"g".repeat(64)),
+            Err(FAILED_PSK_LENGTH)
+        );
+        assert_eq!(
+            KeyMgmt::Psk.check_password(&"a".repeat(65)),
+            Err(FAILED_PSK_LENGTH)
+        );
         assert_eq!(KeyMgmt::Sae.check_password("short"), Ok(()));
         assert_eq!(KeyMgmt::Open.check_password(""), Ok(()));
     }
@@ -2430,7 +2768,10 @@ mod tests {
     fn sync_model_keeps_rows() {
         let model = slint::VecModel::from(vec![(1, 'a'), (2, 'b'), (3, 'c')]);
         sync_model(&model, vec![(3, 'C'), (1, 'a'), (4, 'd')], |r| r.0);
-        assert_eq!(model.iter().collect::<Vec<_>>(), [(3, 'C'), (1, 'a'), (4, 'd')]);
+        assert_eq!(
+            model.iter().collect::<Vec<_>>(),
+            [(3, 'C'), (1, 'a'), (4, 'd')]
+        );
         sync_model(&model, vec![], |r| r.0);
         assert_eq!(model.row_count(), 0);
         sync_model(&model, vec![(5, 'e'), (6, 'f')], |r| r.0);
@@ -2459,7 +2800,10 @@ mod tests {
         l.private_key = "/c/me.key".into();
         let x = eap_settings(&l);
         assert!(!x.contains_key("private-key-password"));
-        assert_eq!(x["private-key-password-flags"], Value::from(SECRET_FLAG_NOT_REQUIRED));
+        assert_eq!(
+            x["private-key-password-flags"],
+            Value::from(SECRET_FLAG_NOT_REQUIRED)
+        );
     }
 
     #[test]
@@ -2485,11 +2829,17 @@ mod tests {
             std::fs::write(dir.join(f), "").unwrap();
         }
         let names = |pac, all| {
-            list_dir(&dir, pac, all).iter().map(|e| e.name.to_string()).collect::<Vec<_>>()
+            list_dir(&dir, pac, all)
+                .iter()
+                .map(|e| e.name.to_string())
+                .collect::<Vec<_>>()
         };
         assert_eq!(names(false, false), ["Sub", "A.p12", "b.pem"]);
         assert_eq!(names(true, false), ["Sub", "x.pac"]);
-        assert_eq!(names(false, true), ["Sub", "A.p12", "b.pem", "notes.txt", "x.pac"]);
+        assert_eq!(
+            names(false, true),
+            ["Sub", "A.p12", "b.pem", "notes.txt", "x.pac"]
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

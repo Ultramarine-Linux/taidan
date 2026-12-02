@@ -150,7 +150,9 @@ impl Config {
     }
 
     fn warn_ignored_keys(&self) {
-        for key in IGNORED_LEGACY_INTERNET_KEYS.into_iter().filter(|key| self.ui.contains_key(*key))
+        for key in IGNORED_LEGACY_INTERNET_KEYS
+            .into_iter()
+            .filter(|key| self.ui.contains_key(*key))
         {
             tracing::warn!(
                 key,
@@ -187,7 +189,10 @@ impl Config {
     /// Non-fatal configuration issues suitable for a warning dialog.
     #[must_use]
     pub fn warnings(&self) -> Vec<String> {
-        self.imf_config().configuration_warning(self).into_iter().collect()
+        self.imf_config()
+            .configuration_warning(self)
+            .into_iter()
+            .collect()
     }
 
     #[must_use]
@@ -267,7 +272,9 @@ fn os_release() -> (String, String) {
 }
 
 pub(crate) fn os_release_field(file: &str, key: &str) -> Option<String> {
-    let value = file.lines().find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))?;
+    let value = file
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))?;
     Some(unquote(value).to_owned())
 }
 
@@ -315,12 +322,19 @@ impl Desktop {
 
     #[must_use]
     pub fn detect(edition: &str) -> Self {
-        Self::from_edition(edition, std::path::Path::new("/usr/bin/plasmashell").exists())
+        Self::from_edition(
+            edition,
+            std::path::Path::new("/usr/bin/plasmashell").exists(),
+        )
     }
 
     #[must_use]
     pub fn from_edition(edition: &str, has_plasmashell: bool) -> Self {
-        if has_plasmashell { Self::Plasma } else { Self::from_gui_env(edition) }
+        if has_plasmashell {
+            Self::Plasma
+        } else {
+            Self::from_gui_env(edition)
+        }
     }
 }
 
@@ -341,7 +355,12 @@ mod tests {
         .unwrap();
         assert_eq!(
             cfg.skip_pages,
-            [SkipPage::Drivers, SkipPage::Network, SkipPage::Theme, SkipPage::InputMethod]
+            [
+                SkipPage::Drivers,
+                SkipPage::Network,
+                SkipPage::Theme,
+                SkipPage::InputMethod
+            ]
         );
         assert!(!cfg.ui.contains_key("skip_pages"));
         assert!(!cfg.ui.contains_key("org"));
@@ -352,7 +371,11 @@ mod tests {
         let cfg: Config =
             basic_toml::from_str("internet_timeout = 20\ninternet_retry_interval = 5").unwrap();
         assert_eq!(cfg.skip_pages, []);
-        assert!(IGNORED_LEGACY_INTERNET_KEYS.iter().all(|key| cfg.ui.contains_key(*key)));
+        assert!(
+            IGNORED_LEGACY_INTERNET_KEYS
+                .iter()
+                .all(|key| cfg.ui.contains_key(*key))
+        );
     }
 
     #[test]
@@ -374,7 +397,10 @@ mod tests {
         assert_eq!(Desktop::from_edition("xfce", false), Desktop::Xfce);
         assert_eq!(Desktop::from_edition("", false), Desktop::Other);
         assert_eq!(Desktop::from_edition("gnome", true), Desktop::Plasma);
-        let cfg = Config { edition: "atomic-plasma".into(), ..Default::default() };
+        let cfg = Config {
+            edition: "atomic-plasma".into(),
+            ..Default::default()
+        };
         assert_eq!(cfg.desktop(), Desktop::detect("atomic-plasma"));
     }
 
@@ -383,10 +409,30 @@ mod tests {
         use crate::i18n::I18nImf;
         use crate::steps::ImfStart;
         for (gui_env, desktop, imf, start) in [
-            (Some("gnome"), Desktop::Gnome, I18nImf::IBus, ImfStart::XdgAutostart),
-            (Some("plasma"), Desktop::Plasma, I18nImf::Fcitx5, ImfStart::Kwinrc),
-            (Some("niri"), Desktop::Other, I18nImf::Fcitx5, ImfStart::XdgAutostart),
-            (Some("noctalia"), Desktop::Other, I18nImf::Fcitx5, ImfStart::XdgAutostart),
+            (
+                Some("gnome"),
+                Desktop::Gnome,
+                I18nImf::IBus,
+                ImfStart::XdgAutostart,
+            ),
+            (
+                Some("plasma"),
+                Desktop::Plasma,
+                I18nImf::Fcitx5,
+                ImfStart::Kwinrc,
+            ),
+            (
+                Some("niri"),
+                Desktop::Other,
+                I18nImf::Fcitx5,
+                ImfStart::XdgAutostart,
+            ),
+            (
+                Some("noctalia"),
+                Desktop::Other,
+                I18nImf::Fcitx5,
+                ImfStart::XdgAutostart,
+            ),
         ] {
             let cfg = Config {
                 edition: "atomic-gnome".into(),
@@ -427,7 +473,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.imf(), crate::i18n::I18nImf::Fcitx5);
-        assert_eq!(cfg.imf_config().start(cfg.desktop()), crate::steps::ImfStart::XdgAutostart);
+        assert_eq!(
+            cfg.imf_config().start(cfg.desktop()),
+            crate::steps::ImfStart::XdgAutostart
+        );
         assert!(!cfg.ui.contains_key("steps"));
         assert!(!cfg.ui.contains_key("gui_env"));
         let restored: Config = serde_json::from_value(serde_json::to_value(&cfg).unwrap()).unwrap();
@@ -453,7 +502,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.imf(), crate::i18n::I18nImf::IBus);
-        assert_eq!(cfg.imf_config().start(cfg.desktop()), crate::steps::ImfStart::Kwinrc);
+        assert_eq!(
+            cfg.imf_config().start(cfg.desktop()),
+            crate::steps::ImfStart::Kwinrc
+        );
     }
 
     #[test]
@@ -469,7 +521,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.imf(), crate::i18n::I18nImf::Fcitx5);
-        assert_eq!(cfg.imf_config().start(cfg.desktop()), crate::steps::ImfStart::Kwinrc);
+        assert_eq!(
+            cfg.imf_config().start(cfg.desktop()),
+            crate::steps::ImfStart::Kwinrc
+        );
     }
 
     #[test]
@@ -571,7 +626,10 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated, reason = "verify source compatibility for legacy field users")]
+    #[allow(
+        deprecated,
+        reason = "verify source compatibility for legacy field users"
+    )]
     fn legacy_rust_fields_remain_usable() {
         let mut cfg = Config::default();
         cfg.i18n.imf = Some(crate::i18n::I18nImf::IBus);
@@ -641,14 +699,23 @@ mod tests {
     #[test]
     fn os_release_fields() {
         let file = "NAME=\"Ultramarine Linux\"\nPRETTY_NAME=\"x\"\nVARIANT_ID=budgie\n";
-        assert_eq!(parse_os_release(file), ("Ultramarine Linux".into(), "budgie".into()));
-        assert_eq!(parse_os_release("NAME='Arch Linux'\n"), ("Arch Linux".into(), String::new()));
+        assert_eq!(
+            parse_os_release(file),
+            ("Ultramarine Linux".into(), "budgie".into())
+        );
+        assert_eq!(
+            parse_os_release("NAME='Arch Linux'\n"),
+            ("Arch Linux".into(), String::new())
+        );
     }
 
     #[test]
     fn os_release_defaults() {
         assert_eq!(parse_os_release(""), ("Linux".into(), String::new()));
-        assert_eq!(parse_os_release("PRETTY_NAME=x\nVARIANT=y\n"), ("Linux".into(), String::new()));
+        assert_eq!(
+            parse_os_release("PRETTY_NAME=x\nVARIANT=y\n"),
+            ("Linux".into(), String::new())
+        );
     }
 }
 

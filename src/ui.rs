@@ -7,7 +7,9 @@ pub fn run() {
     libtaidan::command::set_missing_command_handler({
         let ui = ui.as_weak();
         move |detail| {
-            on_ui(&ui, move |app| show_fatal_error(&app, "error-command-title", &detail));
+            on_ui(&ui, move |app| {
+                show_fatal_error(&app, "error-command-title", &detail)
+            });
         }
     });
     _ = screen.set(ui.as_weak());
@@ -182,7 +184,9 @@ where
             Err(payload) => {
                 let detail = format!("A background task crashed: {}", panic_message(&*payload));
                 tracing::error!("a background task crashed");
-                on_ui(&ui, move |app| show_fatal_error(&app, "error-internal-title", &detail));
+                on_ui(&ui, move |app| {
+                    show_fatal_error(&app, "error-internal-title", &detail)
+                });
             }
         }
     });
@@ -246,9 +250,11 @@ mod tests {
         fn create_window_adapter(
             &self,
         ) -> Result<std::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
-            Ok(slint::platform::software_renderer::MinimalSoftwareWindow::new(
-                slint::platform::software_renderer::RepaintBufferType::ReusedBuffer,
-            ))
+            Ok(
+                slint::platform::software_renderer::MinimalSoftwareWindow::new(
+                    slint::platform::software_renderer::RepaintBufferType::ReusedBuffer,
+                ),
+            )
         }
     }
 
@@ -260,11 +266,25 @@ mod tests {
         ui.set_body("Short text".into());
         let short_base = ui.get_base_height();
         let short_error = ui.get_error_height();
-        ui.set_heading("A long dialog heading that wraps across multiple lines. ".repeat(6).into());
-        assert!(ui.get_base_height() > short_base, "wrapped heading did not grow the dialog");
+        ui.set_heading(
+            "A long dialog heading that wraps across multiple lines. "
+                .repeat(6)
+                .into(),
+        );
+        assert!(
+            ui.get_base_height() > short_base,
+            "wrapped heading did not grow the dialog"
+        );
         ui.set_heading("Dialog".into());
-        ui.set_body("This is a wrapped line of diagnostic information. ".repeat(12).into());
-        assert!(ui.get_base_height() > short_base, "base dialog did not grow");
+        ui.set_body(
+            "This is a wrapped line of diagnostic information. "
+                .repeat(12)
+                .into(),
+        );
+        assert!(
+            ui.get_base_height() > short_base,
+            "base dialog did not grow"
+        );
         assert!(
             ui.get_error_height() > short_error,
             "error dialog did not grow: short={short_error}, current={}, content={}, visible={}",

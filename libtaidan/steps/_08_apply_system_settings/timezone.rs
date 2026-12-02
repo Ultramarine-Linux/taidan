@@ -21,8 +21,10 @@ impl crate::steps::InstallStep for Timezone {
 
 pub(super) async fn run(settings: &crate::settings::Settings) -> Res<()> {
     if !settings.timezone.is_empty()
-        && let Err(e) =
-            crate::root(crate::Verb::SetTimezone { timezone: settings.timezone.clone() }).await
+        && let Err(e) = crate::root(crate::Verb::SetTimezone {
+            timezone: settings.timezone.clone(),
+        })
+        .await
     {
         tracing::warn!(?e, timezone = settings.timezone, "cannot set the time zone");
     }

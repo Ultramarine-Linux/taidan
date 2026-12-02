@@ -25,7 +25,11 @@ pub(crate) fn driver_packages() -> Vec<&'static str> {
 impl NvidiaBranch {
     fn packages(self) -> [&'static str; 3] {
         match self {
-            Self::R580 => ["akmod-nvidia-580xx", "nvidia-driver-580xx", "nvidia-driver-580xx-cuda"],
+            Self::R580 => [
+                "akmod-nvidia-580xx",
+                "nvidia-driver-580xx",
+                "nvidia-driver-580xx-cuda",
+            ],
             Self::Latest => ["akmod-nvidia", "nvidia-driver", "nvidia-driver-cuda"],
         }
     }
@@ -33,14 +37,19 @@ impl NvidiaBranch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NvidiaChip {
-    Supported { oldest: NvidiaBranch, newest: NvidiaBranch },
+    Supported {
+        oldest: NvidiaBranch,
+        newest: NvidiaBranch,
+    },
     TooOld,
     Unknown,
 }
 
 // 390xx (Fermi) and 470xx (Kepler) have no GBM, which the Wayland-only desktops need, and 340xx
 // is dead. `C5x` to `C7x` are nForce chipset graphics.
-const PRE_MAXWELL: &[&str] = &["NV", "MCP", "C5", "C6", "C7", "G7", "G8", "G9", "GT", "GF", "GK"];
+const PRE_MAXWELL: &[&str] = &[
+    "NV", "MCP", "C5", "C6", "C7", "G7", "G8", "G9", "GT", "GF", "GK",
+];
 const MAXWELL_TO_VOLTA: &[&str] = &["GM", "GP", "GV"];
 const TURING_AND_NEWER: &[&str] = &["TU", "GA", "GH", "AD", "GB"];
 
@@ -51,9 +60,15 @@ impl NvidiaChip {
         if prefix(PRE_MAXWELL) {
             Self::TooOld
         } else if prefix(MAXWELL_TO_VOLTA) {
-            Self::Supported { oldest: R580, newest: R580 }
+            Self::Supported {
+                oldest: R580,
+                newest: R580,
+            }
         } else if prefix(TURING_AND_NEWER) {
-            Self::Supported { oldest: R580, newest: Latest }
+            Self::Supported {
+                oldest: R580,
+                newest: Latest,
+            }
         } else {
             Self::Unknown
         }
@@ -70,7 +85,10 @@ enum NvidiaDriver {
 
 impl NvidiaDriver {
     fn for_chipsets<S: AsRef<str>>(chipsets: &[S]) -> Self {
-        let chips: Vec<_> = chipsets.iter().map(|c| NvidiaChip::from_chipset(c.as_ref())).collect();
+        let chips: Vec<_> = chipsets
+            .iter()
+            .map(|c| NvidiaChip::from_chipset(c.as_ref()))
+            .collect();
         if chips.is_empty() || chips.contains(&NvidiaChip::Unknown) {
             return Self::Unknown;
         }
@@ -80,7 +98,11 @@ impl NvidiaDriver {
         let mut oldest = NvidiaBranch::R580;
         let mut newest = NvidiaBranch::Latest;
         for chip in chips {
-            let NvidiaChip::Supported { oldest: o, newest: n } = chip else {
+            let NvidiaChip::Supported {
+                oldest: o,
+                newest: n,
+            } = chip
+            else {
                 return Self::Incompatible;
             };
             oldest = oldest.max(o);
@@ -178,7 +200,10 @@ pub async fn detect_hardware() -> Hardware {
     let pci = pci_devices().await;
     let nvidia = has_nvidia_gpu(&pci)
         && !super::is_ostree().await
-        && matches!(Drivers::get_nvidia_driver().await, Ok(NvidiaDriver::Branch(_)));
+        && matches!(
+            Drivers::get_nvidia_driver().await,
+            Ok(NvidiaDriver::Branch(_))
+        );
     let broadcom_wifi = has_wl_only_wifi(&pci);
     Hardware {
         nvidia,
@@ -256,7 +281,8 @@ fn has_nvidia_gpu(pci: &[PciDevice]) -> bool {
 }
 
 fn has_wl_only_wifi(pci: &[PciDevice]) -> bool {
-    pci.iter().any(|d| d.vendor == PCI_VENDOR_BROADCOM && WL_ONLY_DEVICES.contains(&d.device))
+    pci.iter()
+        .any(|d| d.vendor == PCI_VENDOR_BROADCOM && WL_ONLY_DEVICES.contains(&d.device))
 }
 
 // NOTE: added during `_05_dnfdownloadapps.rs`
@@ -283,7 +309,9 @@ async fn install_pkgs(cfg: &crate::cfg::Config, pkgs: &[&str]) -> Res<Installed>
     } else {
         (Verb::DnfDrivers { pkgs: owned }, Installed::Dnf)
     };
-    root(verb).await.wrap_message(|_| format!("pkgs={pkgs:?}"))?;
+    root(verb)
+        .await
+        .wrap_message(|_| format!("pkgs={pkgs:?}"))?;
     Ok(installed)
 }
 
@@ -312,7 +340,10 @@ impl Drivers {
         {
             return Ok(kver.to_owned());
         }
-        tracing::warn!(?out, "cannot get the default kernel from grubby, using the running one");
+        tracing::warn!(
+            ?out,
+            "cannot get the default kernel from grubby, using the running one"
+        );
         let kver = tokio::fs::read_to_string("/proc/sys/kernel/osrelease")
             .await
             .map_err(|e| Err::Message(format!("cannot read kernel version: {e}")))?;
@@ -321,8 +352,16 @@ impl Drivers {
 
     async fn build_kmod(module: &str) -> Res<bool> {
         let kver = Self::kernel_booting_next().await?;
-        tracing::info!(kver, module, "Waiting for akmods to build the kernel module");
-        if let Err(e) = root(Verb::Akmods { kernel: kver.clone() }).await {
+        tracing::info!(
+            kver,
+            module,
+            "Waiting for akmods to build the kernel module"
+        );
+        if let Err(e) = root(Verb::Akmods {
+            kernel: kver.clone(),
+        })
+        .await
+        {
             tracing::warn!(?e, "akmods failed");
         }
         Ok(Command::new("modinfo")
@@ -407,7 +446,10 @@ impl Drivers {
         if !built {
             tracing::warn!("Nvidia kernel module isn't built, not asking for a reboot");
         }
-        Ok(Setup { needs_reboot: built, failed: !built || primary_failed })
+        Ok(Setup {
+            needs_reboot: built,
+            failed: !built || primary_failed,
+        })
     }
 
     async fn setup_broadcom(cfg: &crate::cfg::Config, pci: &[PciDevice]) -> Setup {
@@ -431,13 +473,22 @@ impl Drivers {
                 if !built {
                     tracing::warn!("wl kernel module isn't built, not asking for a reboot");
                 }
-                Setup { needs_reboot: built, failed: !built }
+                Setup {
+                    needs_reboot: built,
+                    failed: !built,
+                }
             }
-            Ok(Installed::Ostree) => Setup { needs_reboot: true, failed: false },
+            Ok(Installed::Ostree) => Setup {
+                needs_reboot: true,
+                failed: false,
+            },
             Ok(Installed::Skipped) => Setup::default(),
             Err(e) => {
                 tracing::warn!(?e, "fail to install broadcom wifi drivers");
-                Setup { needs_reboot: false, failed: true }
+                Setup {
+                    needs_reboot: false,
+                    failed: true,
+                }
             }
         }
     }
@@ -454,7 +505,10 @@ pub(crate) async fn secure_boot_enforced() -> Option<bool> {
             Err(e) => Err(e),
         }
     };
-    if !tokio::fs::try_exists("/sys/firmware/efi").await.unwrap_or_default() {
+    if !tokio::fs::try_exists("/sys/firmware/efi")
+        .await
+        .unwrap_or_default()
+    {
         return Some(false);
     }
     if !tokio::fs::try_exists(EFIVARS).await.unwrap_or_default() {
@@ -509,19 +563,33 @@ mod tests {
     #[test]
     fn nvidia_chip_support() {
         use NvidiaBranch::{Latest, R580};
-        for chip in ["NV34", "MCP79", "C51", "G86", "G92", "GT218", "GF108", "GK104", "GK208B"] {
+        for chip in [
+            "NV34", "MCP79", "C51", "G86", "G92", "GT218", "GF108", "GK104", "GK208B",
+        ] {
             assert_eq!(NvidiaChip::from_chipset(chip), NvidiaChip::TooOld, "{chip}");
         }
         for chip in ["GM107", "GM204", "GP108", "GP102", "GV100"] {
-            let only_580 = NvidiaChip::Supported { oldest: R580, newest: R580 };
+            let only_580 = NvidiaChip::Supported {
+                oldest: R580,
+                newest: R580,
+            };
             assert_eq!(NvidiaChip::from_chipset(chip), only_580, "{chip}");
         }
-        for chip in ["TU116", "TU117M", "GA106M", "GH100", "AD104", "GB202", "GB206M"] {
-            let both = NvidiaChip::Supported { oldest: R580, newest: Latest };
+        for chip in [
+            "TU116", "TU117M", "GA106M", "GH100", "AD104", "GB202", "GB206M",
+        ] {
+            let both = NvidiaChip::Supported {
+                oldest: R580,
+                newest: Latest,
+            };
             assert_eq!(NvidiaChip::from_chipset(chip), both, "{chip}");
         }
         for chip in ["", "Device", "XX100"] {
-            assert_eq!(NvidiaChip::from_chipset(chip), NvidiaChip::Unknown, "{chip:?}");
+            assert_eq!(
+                NvidiaChip::from_chipset(chip),
+                NvidiaChip::Unknown,
+                "{chip:?}"
+            );
         }
     }
 
@@ -547,13 +615,26 @@ mod tests {
     #[test]
     fn nvidia_branch_packages() {
         assert_eq!(NvidiaBranch::Latest.packages()[0], "akmod-nvidia");
-        assert!(NvidiaBranch::R580.packages().iter().all(|p| p.contains("-580xx")));
+        assert!(
+            NvidiaBranch::R580
+                .packages()
+                .iter()
+                .all(|p| p.contains("-580xx"))
+        );
         assert!(driver_packages().contains(&TERRA_NVIDIA_RELEASE));
-        assert!(!driver_packages().iter().any(|p| p.starts_with("xorg-x11-drv-nvidia")));
+        assert!(
+            !driver_packages()
+                .iter()
+                .any(|p| p.starts_with("xorg-x11-drv-nvidia"))
+        );
     }
 
     const fn dev(vendor: u16, device: u16, class_code: u32) -> PciDevice {
-        PciDevice { vendor, device, class_code }
+        PciDevice {
+            vendor,
+            device,
+            class_code,
+        }
     }
 
     #[test]
@@ -589,9 +670,11 @@ mod tests {
     #[tokio::test]
     async fn reads_sysfs_pci_device() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, value) in
-            [("vendor", "0x10de\n"), ("device", "0x2503\n"), ("class", "0x030000\n")]
-        {
+        for (name, value) in [
+            ("vendor", "0x10de\n"),
+            ("device", "0x2503\n"),
+            ("class", "0x030000\n"),
+        ] {
             std::fs::write(dir.path().join(name), value).unwrap();
         }
         let read = PciDevice::read_from_sysfs(dir.path()).await;

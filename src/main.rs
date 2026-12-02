@@ -33,7 +33,9 @@ const SENTRY_LINK: &str =
 static LOCALE_SOLVER: LazyLock<poly_l10n::LocaleFallbackSolver> = LazyLock::new(Default::default);
 static AVAILABLE_LANGS: LazyLock<Vec<i18n_embed::unic_langid::LanguageIdentifier>> =
     LazyLock::new(|| {
-        i18n_embed::fluent::fluent_language_loader!().available_languages(&Localizations).unwrap()
+        i18n_embed::fluent::fluent_language_loader!()
+            .available_languages(&Localizations)
+            .unwrap()
     });
 
 /// Configuration of the distro OOBE.
@@ -104,8 +106,16 @@ fn whole_word_regex(value: &str) -> Option<regex::Regex> {
     let first = value.chars().next()?;
     let last = value.chars().next_back()?;
     let no_boundary = "()";
-    let before = if is_word_char(first) { r"(^|[^\w-])" } else { no_boundary };
-    let after = if is_word_char(last) { r"($|[^\w-])" } else { no_boundary };
+    let before = if is_word_char(first) {
+        r"(^|[^\w-])"
+    } else {
+        no_boundary
+    };
+    let after = if is_word_char(last) {
+        r"($|[^\w-])"
+    } else {
+        no_boundary
+    };
     regex::RegexBuilder::new(&format!("{before}{}{after}", regex::escape(value)))
         .case_insensitive(true)
         .build()
@@ -183,7 +193,9 @@ fn scrub_event(event: &mut sentry::protocol::Event<'_>) {
             scrub(fields);
         }
     }
-    event.tags.retain(|key, _| !PRIVATE_FIELDS.contains(&key.as_str()));
+    event
+        .tags
+        .retain(|key, _| !PRIVATE_FIELDS.contains(&key.as_str()));
     event.tags.values_mut().for_each(scrub_str);
     scrub(&mut event.extra);
     for crumb in &mut event.breadcrumbs.values {
@@ -245,7 +257,12 @@ fn setup_logs_and_install_panic_hook() -> impl std::any::Any {
                 .from_env_lossy(),
         )
         .with(journald.map(|l| l.with_syslog_identifier("taidan".to_owned())))
-        .with(fmt::layer().with_writer(non_blocking).with_ansi(false).compact())
+        .with(
+            fmt::layer()
+                .with_writer(non_blocking)
+                .with_ansi(false)
+                .compact(),
+        )
         .with(install_log::Layer)
         .init();
 
@@ -288,8 +305,14 @@ mod tests {
             breadcrumbs: vec![Breadcrumb {
                 message: Some("hello Alice Smith on Alice's Laptop".to_owned()),
                 data: [
-                    ("args".to_owned(), serde_json::json!(["-u", "alice", "--", "true"])),
-                    ("detail".to_owned(), serde_json::json!({ "out": ["ALICE was here"] })),
+                    (
+                        "args".to_owned(),
+                        serde_json::json!(["-u", "alice", "--", "true"]),
+                    ),
+                    (
+                        "detail".to_owned(),
+                        serde_json::json!({ "out": ["ALICE was here"] }),
+                    ),
                 ]
                 .into(),
                 ..Default::default()
@@ -297,24 +320,40 @@ mod tests {
             .into(),
             ..Default::default()
         };
-        event.extra.insert("args".to_owned(), serde_json::json!(["alice"]));
-        event.tags.insert("host".to_owned(), "alices-laptop".to_owned());
+        event
+            .extra
+            .insert("args".to_owned(), serde_json::json!(["alice"]));
+        event
+            .tags
+            .insert("host".to_owned(), "alices-laptop".to_owned());
         scrub_event(&mut event);
 
         let json = serde_json::to_string(&event).expect("serialize event");
         assert!(!json.to_lowercase().contains("alice"), "{json}");
-        assert_eq!(event.message.as_deref(), Some("user `<user>` already exists"));
+        assert_eq!(
+            event.message.as_deref(),
+            Some("user `<user>` already exists")
+        );
         assert_eq!(
             event.exception.values[0].value.as_deref(),
             Some("program `runuser` failed: /home/<user>/.config: denied")
         );
         let crumb = &event.breadcrumbs.values[0];
-        assert_eq!(crumb.message.as_deref(), Some("hello <fullname> on <hostname>"));
+        assert_eq!(
+            crumb.message.as_deref(),
+            Some("hello <fullname> on <hostname>")
+        );
         assert!(!crumb.data.contains_key("args"));
-        assert_eq!(crumb.data["detail"], serde_json::json!({ "out": ["<user> was here"] }));
+        assert_eq!(
+            crumb.data["detail"],
+            serde_json::json!({ "out": ["<user> was here"] })
+        );
         assert!(!event.extra.contains_key("args"));
         assert_eq!(event.server_name.as_deref(), Some("<hostname>"));
-        assert!(matches!(event.tags.get("host").map(String::as_str), Some("<hostname>")));
+        assert!(matches!(
+            event.tags.get("host").map(String::as_str),
+            Some("<hostname>")
+        ));
     }
 
     #[test]
@@ -331,7 +370,10 @@ mod tests {
         let values = [(whole_word_regex("al").expect("regex"), "<user>")];
         let mut msg = "user `al` already exists: al al, /home/al".to_owned();
         replace_values(&mut msg, &values);
-        assert_eq!(msg, "user `<user>` already exists: <user> <user>, /home/<user>");
+        assert_eq!(
+            msg,
+            "user `<user>` already exists: <user> <user>, /home/<user>"
+        );
         let mut msg = "cannot install alsa-lib".to_owned();
         replace_values(&mut msg, &values);
         assert_eq!(msg, "cannot install alsa-lib");

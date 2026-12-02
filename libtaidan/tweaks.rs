@@ -179,7 +179,8 @@ impl Tweak {
     pub fn from_dir(path: PathBuf) -> std::io::Result<Self> {
         debug_assert!(path.is_dir());
         let Some(up) = std::fs::read_dir(&path)?.find_map(|f| {
-            f.ok().filter(|f| f.path().is_file() && f.file_name().as_encoded_bytes() == b"up")
+            f.ok()
+                .filter(|f| f.path().is_file() && f.file_name().as_encoded_bytes() == b"up")
         }) else {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
@@ -197,7 +198,10 @@ impl Tweak {
             Ok(metadata) if !metadata.is_file() || metadata.permissions().mode() & 0o111 == 0 => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
-                    format!("expected executable file `condition` in `{}`", path.display()),
+                    format!(
+                        "expected executable file `condition` in `{}`",
+                        path.display()
+                    ),
                 ));
             }
             Ok(_) => {}
@@ -275,7 +279,10 @@ impl Tweak {
 
 pub fn settings_json(settings: &crate::settings::Settings) -> serde_json::Result<Vec<u8>> {
     let mut settings = settings.clone();
-    settings.proxy = settings.proxy.as_ref().and_then(crate::proxy::Proxy::without_credentials);
+    settings.proxy = settings
+        .proxy
+        .as_ref()
+        .and_then(crate::proxy::Proxy::without_credentials);
     serde_json::to_vec(&settings)
 }
 
@@ -286,7 +293,12 @@ pub const STARTED: char = '?';
 #[must_use]
 pub fn recorded_on() -> Vec<String> {
     std::fs::read_to_string(ON_RECORD)
-        .map(|s| s.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect())
+        .map(|s| {
+            s.lines()
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -402,12 +414,20 @@ mod tests {
     #[test]
     fn valid_toml_keeps_internet_requirement() {
         let dir = tweak_dir(Some("needs_internet = true\n"));
-        assert!(Tweak::from_dir(dir.path().to_path_buf()).unwrap().needs_internet);
+        assert!(
+            Tweak::from_dir(dir.path().to_path_buf())
+                .unwrap()
+                .needs_internet
+        );
     }
 
     #[test]
     fn unparsable_toml_is_rejected() {
-        for toml in ["needs_dnf = \"true\"\n", "needs_dnf = true\nunknown = 1\n", "not toml ["] {
+        for toml in [
+            "needs_dnf = \"true\"\n",
+            "needs_dnf = true\nunknown = 1\n",
+            "not toml [",
+        ] {
             let dir = tweak_dir(Some(toml));
             let err = Tweak::from_dir(dir.path().to_path_buf()).unwrap_err();
             assert_eq!(err.kind(), std::io::ErrorKind::InvalidData, "{toml:?}");
@@ -440,7 +460,10 @@ mod tests {
         let tweak = Tweak::from_dir(dir.path().to_path_buf()).unwrap();
         assert!(tweak.is_available(true, None).await);
         assert!(!tweak.is_available(false, None).await);
-        let free = Tweak { needs_dnf: false, ..tweak };
+        let free = Tweak {
+            needs_dnf: false,
+            ..tweak
+        };
         assert!(free.is_available(false, None).await);
     }
 
@@ -491,7 +514,10 @@ mod tests {
 
     #[test]
     fn shipped_cachyos_condition_checks_cpu_and_secure_boot() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/tweaks/cachyos-kernel/condition");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../data/tweaks/cachyos-kernel/condition"
+        );
         for (level, secure_boot, allowed) in [
             ("0", "0", false),
             ("2", "0", false),
@@ -505,7 +531,11 @@ mod tests {
                 .env("TAIDAN_SECURE_BOOT", secure_boot)
                 .status()
                 .unwrap();
-            assert_eq!(status.success(), allowed, "level={level} secure_boot={secure_boot}");
+            assert_eq!(
+                status.success(),
+                allowed,
+                "level={level} secure_boot={secure_boot}"
+            );
         }
     }
 

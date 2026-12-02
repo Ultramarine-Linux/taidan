@@ -15,7 +15,10 @@ use libcamera::request::{RequestStatus, ReuseFlag};
 use libcamera::stream::StreamRole;
 use parking_lot::Mutex;
 
-const WANTED_SIZE: Size = Size { width: 640, height: 480 };
+const WANTED_SIZE: Size = Size {
+    width: 640,
+    height: 480,
+};
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 const STOP_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -26,7 +29,10 @@ enum Encoding {
     Mjpeg,
     Yuyv,
     Nv12,
-    Packed { bytes_per_pixel: usize, rgb_offsets: [usize; 3] },
+    Packed {
+        bytes_per_pixel: usize,
+        rgb_offsets: [usize; 3],
+    },
 }
 
 const fn fourcc(code: [u8; 4]) -> PixelFormat {
@@ -34,17 +40,44 @@ const fn fourcc(code: [u8; 4]) -> PixelFormat {
 }
 
 const DECODABLE: [(PixelFormat, Encoding); 7] = [
-    (fourcc(*b"BG24"), Encoding::Packed { bytes_per_pixel: 3, rgb_offsets: [0, 1, 2] }),
-    (fourcc(*b"RG24"), Encoding::Packed { bytes_per_pixel: 3, rgb_offsets: [2, 1, 0] }),
-    (fourcc(*b"XB24"), Encoding::Packed { bytes_per_pixel: 4, rgb_offsets: [0, 1, 2] }),
-    (fourcc(*b"XR24"), Encoding::Packed { bytes_per_pixel: 4, rgb_offsets: [2, 1, 0] }),
+    (
+        fourcc(*b"BG24"),
+        Encoding::Packed {
+            bytes_per_pixel: 3,
+            rgb_offsets: [0, 1, 2],
+        },
+    ),
+    (
+        fourcc(*b"RG24"),
+        Encoding::Packed {
+            bytes_per_pixel: 3,
+            rgb_offsets: [2, 1, 0],
+        },
+    ),
+    (
+        fourcc(*b"XB24"),
+        Encoding::Packed {
+            bytes_per_pixel: 4,
+            rgb_offsets: [0, 1, 2],
+        },
+    ),
+    (
+        fourcc(*b"XR24"),
+        Encoding::Packed {
+            bytes_per_pixel: 4,
+            rgb_offsets: [2, 1, 0],
+        },
+    ),
     (fourcc(*b"NV12"), Encoding::Nv12),
     (fourcc(*b"YUYV"), Encoding::Yuyv),
     (fourcc(*b"MJPG"), Encoding::Mjpeg),
 ];
 
 fn encoding_of(format: PixelFormat) -> Option<Encoding> {
-    DECODABLE.iter().find(|(f, _)| *f == format).map(|&(_, enc)| enc)
+    DECODABLE
+        .iter()
+        .find(|(f, _)| *f == format)
+        .map(|&(_, enc)| enc)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -102,7 +135,11 @@ impl YuvToRgb {
         let y = (f32::from(y) - self.black) * self.luma_scale;
         let u = (f32::from(u) - 128.0) * self.chroma_scale;
         let v = (f32::from(v) - 128.0) * self.chroma_scale;
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped"
+        )]
         let c = |x: f32| x.round().clamp(0.0, 255.0) as u8;
         [
             c(self.r_from_v.mul_add(v, y)),
@@ -120,7 +157,11 @@ struct Rows<'a> {
 
 impl<'a> Rows<'a> {
     fn new(data: &'a [u8], stride: u32, row_len: usize) -> Option<Self> {
-        Some(Self { data, stride: usize::try_from(stride).ok()?.max(row_len), row_len })
+        Some(Self {
+            data,
+            stride: usize::try_from(stride).ok()?.max(row_len),
+            row_len,
+        })
     }
 
     fn get(&self, row: usize) -> Option<&'a [u8]> {
@@ -206,7 +247,12 @@ fn split_planes<'a>(planes: &[&'a [u8]], layout: &Layout) -> Option<(&'a [u8], &
 }
 
 fn decode(layout: &Layout, planes: &[&[u8]]) -> Option<image::RgbImage> {
-    let Layout { width, height, stride, .. } = *layout;
+    let Layout {
+        width,
+        height,
+        stride,
+        ..
+    } = *layout;
     let first = *planes.first()?;
     match layout.encoding {
         Encoding::Mjpeg => image::load_from_memory_with_format(first, image::ImageFormat::Jpeg)
@@ -218,9 +264,10 @@ fn decode(layout: &Layout, planes: &[&[u8]]) -> Option<image::RgbImage> {
             let (luma, chroma) = split_planes(planes, layout)?;
             nv12_to_rgb(&layout.yuv, width, height, stride, luma, chroma)
         }
-        Encoding::Packed { bytes_per_pixel, rgb_offsets } => {
-            packed_to_rgb(width, height, stride, bytes_per_pixel, rgb_offsets, first)
-        }
+        Encoding::Packed {
+            bytes_per_pixel,
+            rgb_offsets,
+        } => packed_to_rgb(width, height, stride, bytes_per_pixel, rgb_offsets, first),
     }
 }
 
@@ -247,7 +294,11 @@ fn upright(img: image::RgbImage, orientation: Orientation) -> image::RgbImage {
 fn configure(cam: &Camera<'_>) -> Option<(CameraConfiguration, Encoding)> {
     let mut cfgs = cam.generate_configuration(&[StreamRole::ViewFinder])?;
     let mut cfg = cfgs.get_mut(0)?;
-    let offered = cfg.formats().pixel_formats().into_iter().collect::<Vec<_>>();
+    let offered = cfg
+        .formats()
+        .pixel_formats()
+        .into_iter()
+        .collect::<Vec<_>>();
     let &(format, _) = DECODABLE.iter().find(|(f, _)| offered.contains(f))?;
     cfg.set_pixel_format(format);
     cfg.set_size(WANTED_SIZE);
@@ -278,7 +329,11 @@ fn usable_cameras(mgr: &CameraManager) -> Vec<(Camera<'_>, CameraConfiguration, 
         .filter_map(|i| list.get(i))
         .filter_map(|cam| {
             let configured = configure(&cam);
-            tracing::debug!(id = cam.id(), usable = configured.is_some(), "Found a camera");
+            tracing::debug!(
+                id = cam.id(),
+                usable = configured.is_some(),
+                "Found a camera"
+            );
             configured.map(|(cfgs, enc)| (cam, cfgs, enc))
         })
         .collect::<Vec<_>>();
@@ -311,7 +366,9 @@ where
         .ok_or_else(|| io::Error::other("no camera found"))?;
     let mut cam = cam.acquire()?;
     cam.configure(&mut cfgs)?;
-    let cfg = cfgs.get(0).ok_or_else(|| io::Error::other("camera has no stream"))?;
+    let cfg = cfgs
+        .get(0)
+        .ok_or_else(|| io::Error::other("camera has no stream"))?;
     let size = cfg.get_size();
     let layout = Layout {
         encoding,
@@ -322,7 +379,9 @@ where
         yuv: YuvToRgb::for_stream(cfg.get_color_space()),
     };
     tracing::debug!(id = cam.id(), ?layout, "Camera started");
-    let stream = cfg.stream().ok_or_else(|| io::Error::other("camera has no stream"))?;
+    let stream = cfg
+        .stream()
+        .ok_or_else(|| io::Error::other("camera has no stream"))?;
     let mut alloc = FrameBufferAllocator::new(&cam);
     let requests = alloc
         .alloc(&stream)?
@@ -368,13 +427,20 @@ where
 }
 
 fn used_planes(fb: &MemoryMappedFrameBuffer<FrameBuffer>) -> Vec<&[u8]> {
-    let used =
-        fb.metadata().map(|m| m.planes().into_iter().map(|p| p.bytes_used).collect::<Vec<_>>());
+    let used = fb.metadata().map(|m| {
+        m.planes()
+            .into_iter()
+            .map(|p| p.bytes_used)
+            .collect::<Vec<_>>()
+    });
     fb.data()
         .into_iter()
         .enumerate()
         .map(|(i, data)| {
-            let len = used.as_ref().and_then(|u| u.get(i)).and_then(|&n| usize::try_from(n).ok());
+            let len = used
+                .as_ref()
+                .and_then(|u| u.get(i))
+                .and_then(|&n| usize::try_from(n).ok());
             len.and_then(|n| data.get(..n)).unwrap_or(data)
         })
         .collect()
@@ -436,10 +502,14 @@ mod tests {
 
     #[test]
     fn yuyv_skips_line_padding() {
-        let two_lines_padded_with_white =
-            [16, 128, 16, 128, 255, 255, 255, 255, 235, 128, 235, 128, 255, 255, 255, 255];
+        let two_lines_padded_with_white = [
+            16, 128, 16, 128, 255, 255, 255, 255, 235, 128, 235, 128, 255, 255, 255, 255,
+        ];
         let rgb = yuyv_to_rgb(&FULL_601, 2, 2, 8, &two_lines_padded_with_white).unwrap();
-        assert_eq!(rgb.as_raw(), &[16, 16, 16, 16, 16, 16, 235, 235, 235, 235, 235, 235]);
+        assert_eq!(
+            rgb.as_raw(),
+            &[16, 16, 16, 16, 16, 16, 235, 235, 235, 235, 235, 235]
+        );
         let cut_off_in_last_line = &two_lines_padded_with_white[..9];
         assert!(yuyv_to_rgb(&FULL_601, 2, 2, 8, cut_off_in_last_line).is_none());
     }
@@ -449,7 +519,10 @@ mod tests {
         let luma = [16, 235, 0, 0, 235, 16, 0, 0];
         let chroma = [128, 128, 0, 0];
         let rgb = nv12_to_rgb(&FULL_601, 2, 2, 4, &luma, &chroma).unwrap();
-        assert_eq!(rgb.as_raw(), &[16, 16, 16, 235, 235, 235, 235, 235, 235, 16, 16, 16]);
+        assert_eq!(
+            rgb.as_raw(),
+            &[16, 16, 16, 235, 235, 235, 235, 235, 235, 16, 16, 16]
+        );
     }
 
     #[test]
@@ -464,7 +537,10 @@ mod tests {
         };
         let frame = [50, 60, 70, 80, 128, 128];
         let rgb = decode(&layout, &[&frame]).unwrap();
-        assert_eq!(rgb.as_raw(), &[50, 50, 50, 60, 60, 60, 70, 70, 70, 80, 80, 80]);
+        assert_eq!(
+            rgb.as_raw(),
+            &[50, 50, 50, 60, 60, 60, 70, 70, 70, 80, 80, 80]
+        );
     }
 
     #[test]
@@ -487,6 +563,9 @@ mod tests {
         assert_eq!(fixed, top_left_marked);
         let mirrored =
             image::imageops::flip_horizontal(&image::imageops::rotate180(&top_left_marked));
-        assert_eq!(upright(mirrored, Orientation::Rotate180Mirror), top_left_marked);
+        assert_eq!(
+            upright(mirrored, Orientation::Rotate180Mirror),
+            top_left_marked
+        );
     }
 }

@@ -27,14 +27,18 @@ pub(crate) async fn run_logged(
     let mut child = crate::spawn_helper(verb, input, stdout, writer).await?;
 
     let log_path = crate::TEMP_DIR.join(format!("{name}.stdout.log"));
-    let mut log =
-        match tokio::fs::OpenOptions::new().create(true).append(true).open(&log_path).await {
-            Ok(log) => Some(log),
-            Err(e) => {
-                tracing::warn!(?e, ?log_path, "cannot open log file");
-                None
-            }
-        };
+    let mut log = match tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .await
+    {
+        Ok(log) => Some(log),
+        Err(e) => {
+            tracing::warn!(?e, ?log_path, "cannot open log file");
+            None
+        }
+    };
     let mut lines = tokio::io::BufReader::new(reader).split(b'\n');
     let mut tail = std::collections::VecDeque::with_capacity(ERROR_TAIL_LINES);
     let mut status = None;
@@ -95,7 +99,11 @@ pub(crate) async fn run_logged(
     tracing::warn!(verb = verb.name(), rc = ?status.code(), ?elapsed, "Command failed");
     let output = Vec::from(tail).join("\n");
     crate::command::report_exit(name, status, &output);
-    let e = Err::ProgramFail { name, output, rc: status.code() };
+    let e = Err::ProgramFail {
+        name,
+        output,
+        rc: status.code(),
+    };
     tracing::error!(%e, "command failed");
     Err(e)
 }
@@ -106,7 +114,9 @@ pub(crate) async fn handle_dnf(callback: &impl crate::Callback, verb: crate::Ver
             && let (Ok(num), Ok(den)) = (m[1].parse::<u32>(), m[2].parse::<u32>())
             && den != 0
         {
-            callback.send(crate::InstallMsg::StageProgress(f64::from(num) / f64::from(den)));
+            callback.send(crate::InstallMsg::StageProgress(
+                f64::from(num) / f64::from(den),
+            ));
         }
     })
     .await
@@ -115,9 +125,11 @@ pub(crate) async fn handle_dnf(callback: &impl crate::Callback, verb: crate::Ver
 #[tracing::instrument]
 pub(super) async fn enable_repo(repo: &str) -> Res<()> {
     tracing::debug!("Enabling repo");
-    crate::root(crate::Verb::EnableRepo { repo: repo.to_owned() })
-        .await
-        .wrap_message(|_| format!("cannot enable repo `{repo}`"))
+    crate::root(crate::Verb::EnableRepo {
+        repo: repo.to_owned(),
+    })
+    .await
+    .wrap_message(|_| format!("cannot enable repo `{repo}`"))
 }
 
 #[cfg(test)]

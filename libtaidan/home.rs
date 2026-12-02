@@ -4,7 +4,11 @@ use std::path::{Path, PathBuf};
 
 pub enum Home {
     Skel(PathBuf),
-    User { name: String, home: PathBuf, homed: Option<SecretString> },
+    User {
+        name: String,
+        home: PathBuf,
+        homed: Option<SecretString>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,12 +21,19 @@ pub struct HomeCmd {
 impl HomeCmd {
     pub fn new(argv: impl IntoIterator<Item: AsRef<str>>) -> Self {
         let argv = argv.into_iter().map(|a| a.as_ref().to_owned()).collect();
-        Self { argv, input: None, best_effort: false }
+        Self {
+            argv,
+            input: None,
+            best_effort: false,
+        }
     }
 
     #[must_use]
     pub fn best_effort(self) -> Self {
-        Self { best_effort: true, ..self }
+        Self {
+            best_effort: true,
+            ..self
+        }
     }
 }
 
@@ -65,14 +76,19 @@ impl Home {
 
     pub fn kconfig(&self, entries: &[KConfigEntry]) -> impl Iterator<Item = HomeCmd> {
         let config = self.config();
-        entries.iter().map(move |entry| HomeCmd::new(entry.command(Some(&config))))
+        entries
+            .iter()
+            .map(move |entry| HomeCmd::new(entry.command(Some(&config))))
     }
 
     #[must_use]
     pub fn write_file(&self, relative: &str, content: impl Into<String>) -> HomeCmd {
         let path = self.path().join(relative).to_string_lossy().into_owned();
         let cmd = HomeCmd::new(["sh", "-c", WRITE_STDIN_TO_FILE, "sh", &path]);
-        HomeCmd { input: Some(content.into()), ..cmd }
+        HomeCmd {
+            input: Some(content.into()),
+            ..cmd
+        }
     }
 
     #[must_use]
@@ -85,16 +101,27 @@ impl Home {
             return Ok(());
         }
         match self {
-            Self::User { name, homed: Some(password), .. } => {
-                let argv = ["sh", "-c", &homed_script(&cmds)].map(str::to_owned).to_vec();
+            Self::User {
+                name,
+                homed: Some(password),
+                ..
+            } => {
+                let argv = ["sh", "-c", &homed_script(&cmds)]
+                    .map(str::to_owned)
+                    .to_vec();
                 let password_line = format!("{}\n", password.expose_secret());
-                let verb = crate::Verb::AsUserHomed { user: name.clone(), argv };
+                let verb = crate::Verb::AsUserHomed {
+                    user: name.clone(),
+                    argv,
+                };
                 return crate::root_with_stdin(verb, password_line.as_bytes())
                     .await
                     .wrap_msg("cannot write into the systemd-homed home");
             }
             Self::Skel(skel) => {
-                tokio::fs::create_dir_all(skel.join(".config")).await.map_err(Err::Io)?;
+                tokio::fs::create_dir_all(skel.join(".config"))
+                    .await
+                    .map_err(Err::Io)?;
             }
             Self::User { .. } => {}
         }
@@ -129,7 +156,15 @@ pub(crate) fn gsettings(schema: &str, key: &str, value: Option<&str>) -> Vec<Str
 const XFCONF_CREATE_IF_MISSING: &str = "-n";
 
 pub(crate) fn xfconf(channel: &str, property: &str, ty: &str, value: Option<&str>) -> Vec<String> {
-    let mut cmd = vec!["dbus-run-session", "--", "xfconf-query", "-c", channel, "-p", property];
+    let mut cmd = vec![
+        "dbus-run-session",
+        "--",
+        "xfconf-query",
+        "-c",
+        channel,
+        "-p",
+        property,
+    ];
     match value {
         Some(value) => cmd.extend([XFCONF_CREATE_IF_MISSING, "-t", ty, "-s", value]),
         None => cmd.push("-r"),
@@ -178,10 +213,16 @@ fn one_session(cmds: Vec<Vec<String>>) -> Option<Vec<String>> {
         args.push(env_cmd.len().to_string());
         args.extend(env_cmd);
     }
-    let mut out =
-        if any_wants_dbus { vec!["dbus-run-session".to_owned(), "--".to_owned()] } else { vec![] };
+    let mut out = if any_wants_dbus {
+        vec!["dbus-run-session".to_owned(), "--".to_owned()]
+    } else {
+        vec![]
+    };
     out.push("env".to_owned());
-    out.push(format!("TAIDAN_XFCONF_WAIT={}", if any_xfconf { XFCONFD_SAVE_DELAY } else { "" }));
+    out.push(format!(
+        "TAIDAN_XFCONF_WAIT={}",
+        if any_xfconf { XFCONFD_SAVE_DELAY } else { "" }
+    ));
     out.extend(["sh", "-c", RUN_COUNTED_COMMANDS, "sh"].map(str::to_owned));
     out.extend(args);
     Some(out)
@@ -228,11 +269,23 @@ mod tests {
 
     #[test]
     fn homed_script_quotes_and_feeds_stdin() {
-        let cat = HomeCmd { input: Some("a'b\n".to_owned()), ..HomeCmd::new(["cat"]) };
-        let cmds = [HomeCmd::new(["echo", "it's; rm -rf /"]), cat, HomeCmd::new(["false"])];
-        let out =
-            std::process::Command::new("sh").args(["-c", &homed_script(&cmds)]).output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "it's; rm -rf /\na'b\n");
+        let cat = HomeCmd {
+            input: Some("a'b\n".to_owned()),
+            ..HomeCmd::new(["cat"])
+        };
+        let cmds = [
+            HomeCmd::new(["echo", "it's; rm -rf /"]),
+            cat,
+            HomeCmd::new(["false"]),
+        ];
+        let out = std::process::Command::new("sh")
+            .args(["-c", &homed_script(&cmds)])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "it's; rm -rf /\na'b\n"
+        );
         assert!(!out.status.success());
     }
 
@@ -259,8 +312,10 @@ mod tests {
         .unwrap();
         assert_eq!(all[..3], ["dbus-run-session", "--", "env"]);
         let without_dbus = &all[2..];
-        let status =
-            std::process::Command::new(&without_dbus[0]).args(&without_dbus[1..]).status().unwrap();
+        let status = std::process::Command::new(&without_dbus[0])
+            .args(&without_dbus[1..])
+            .status()
+            .unwrap();
         assert!(status.success());
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "a b|$(c)|'d'|1");
         assert!(one_session(vec![]).is_none());
@@ -270,14 +325,27 @@ mod tests {
     fn skel_writes_and_removes_files() {
         let dir = tempfile::tempdir().unwrap();
         let skel = Home::Skel(dir.path().to_path_buf());
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let file = ".config/autostart/x.desktop";
-        rt.block_on(skel.run(vec![skel.write_file(file, "hi\n")])).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.path().join(file)).unwrap(), "hi\n");
+        rt.block_on(skel.run(vec![skel.write_file(file, "hi\n")]))
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(file)).unwrap(),
+            "hi\n"
+        );
         rt.block_on(skel.run(vec![skel.remove_file(file)])).unwrap();
         assert!(!dir.path().join(file).exists());
-        let failing = vec![HomeCmd::new(["false"]).best_effort(), HomeCmd::new(["false"])];
+        let failing = vec![
+            HomeCmd::new(["false"]).best_effort(),
+            HomeCmd::new(["false"]),
+        ];
         assert!(rt.block_on(skel.run(failing)).is_err());
-        assert!(rt.block_on(skel.run(vec![HomeCmd::new(["false"]).best_effort()])).is_ok());
+        assert!(
+            rt.block_on(skel.run(vec![HomeCmd::new(["false"]).best_effort()]))
+                .is_ok()
+        );
     }
 }

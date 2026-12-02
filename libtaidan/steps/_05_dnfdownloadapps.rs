@@ -76,8 +76,11 @@ pub(super) async fn pre(
         return Ok(());
     }
     if settings.install_codecs_drivers {
-        settings.actions[1]
-            .extend(super::_07_drivers_codecs::Codecs::codecs().iter().map(ToString::to_string));
+        settings.actions[1].extend(
+            super::_07_drivers_codecs::Codecs::codecs()
+                .iter()
+                .map(ToString::to_string),
+        );
     }
 
     if !settings.ims.is_empty() {

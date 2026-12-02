@@ -10,7 +10,13 @@ pub struct KConfigEntry {
 impl KConfigEntry {
     #[must_use]
     pub fn bool(file: &'static str, group: &'static str, key: &'static str, on: bool) -> Self {
-        Self { file, group, key, value: Some(on.to_string()), write_as_bool: true }
+        Self {
+            file,
+            group,
+            key,
+            value: Some(on.to_string()),
+            write_as_bool: true,
+        }
     }
 
     #[must_use]
@@ -20,18 +26,31 @@ impl KConfigEntry {
         key: &'static str,
         value: Option<impl Into<String>>,
     ) -> Self {
-        Self { file, group, key, value: value.map(Into::into), write_as_bool: false }
+        Self {
+            file,
+            group,
+            key,
+            value: value.map(Into::into),
+            write_as_bool: false,
+        }
     }
 
     #[must_use]
     pub const fn delete(file: &'static str, group: &'static str, key: &'static str) -> Self {
-        Self { file, group, key, value: None, write_as_bool: false }
+        Self {
+            file,
+            group,
+            key,
+            value: None,
+            write_as_bool: false,
+        }
     }
 
     #[must_use]
     pub fn args(&self, file: &str) -> Vec<String> {
-        let mut args =
-            ["--file", file, "--group", self.group, "--key", self.key].map(str::to_owned).to_vec();
+        let mut args = ["--file", file, "--group", self.group, "--key", self.key]
+            .map(str::to_owned)
+            .to_vec();
         match &self.value {
             Some(v) => {
                 if self.write_as_bool {
@@ -50,7 +69,9 @@ impl KConfigEntry {
             || self.file.to_owned(),
             |dir| dir.join(self.file).to_string_lossy().into_owned(),
         );
-        std::iter::once("kwriteconfig6".to_owned()).chain(self.args(&file)).collect()
+        std::iter::once("kwriteconfig6".to_owned())
+            .chain(self.args(&file))
+            .collect()
     }
 }
 
@@ -76,7 +97,10 @@ mod tests {
             ]
         );
         let off = KConfigEntry::delete("kdeglobals", "KDE", "AnimationDurationFactor");
-        assert_eq!(off.args("kdeglobals").last().map(String::as_str), Some("--delete"));
+        assert_eq!(
+            off.args("kdeglobals").last().map(String::as_str),
+            Some("--delete")
+        );
         let dir = std::path::Path::new("/skel/.config");
         assert_eq!(
             on.command(Some(dir))[..3],
