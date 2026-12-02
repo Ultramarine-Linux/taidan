@@ -8,7 +8,7 @@ pub fn run() {
         let ui = ui.as_weak();
         move |detail| {
             on_ui(&ui, move |app| {
-                show_fatal_error(&app, "error-command-title", &detail)
+                show_fatal_error(&app, "error-command-title", &detail);
             });
         }
     });
@@ -185,7 +185,7 @@ where
                 let detail = format!("A background task crashed: {}", panic_message(&*payload));
                 tracing::error!("a background task crashed");
                 on_ui(&ui, move |app| {
-                    show_fatal_error(&app, "error-internal-title", &detail)
+                    show_fatal_error(&app, "error-internal-title", &detail);
                 });
             }
         }
@@ -218,29 +218,34 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use layout::DialogLayoutTest;
 
-    slint::slint! {
-        #[edition = "1.19"]
-        import { TdnDialog, TdnErrorDialog, TdnPara } from "ui/components.slint";
+    // slint's generated code uses pub(crate) fields, which our lint config denies
+    #[allow(clippy::field_scoped_visibility_modifiers)]
+    mod layout {
+        slint::slint! {
+            #[edition = "1.19"]
+            import { TdnDialog, TdnErrorDialog, TdnPara } from "ui/components.slint";
 
-        export component DialogLayoutTest inherits Window {
-            width: 600px;
-            height: 500px;
-            in property <string> body;
-            in property <string> heading: "Dialog";
-            out property <length> base-height: base.dialog-height;
-            out property <length> error-height: error.dialog-height;
-            out property <length> body-content-height: error.body-content-height;
-            out property <length> body-visible-height: error.body-visible-height;
+            export component DialogLayoutTest inherits Window {
+                width: 600px;
+                height: 500px;
+                in property <string> body;
+                in property <string> heading: "Dialog";
+                out property <length> base-height: base.dialog-height;
+                out property <length> error-height: error.dialog-height;
+                out property <length> body-content-height: error.body-content-height;
+                out property <length> body-visible-height: error.body-visible-height;
 
-            base := TdnDialog {
-                title: root.heading;
-                dialog-width: 30rem;
-                TdnPara { text: root.body; }
-            }
-            error := TdnErrorDialog {
-                title: root.heading;
-                body: root.body;
+                base := TdnDialog {
+                    title: root.heading;
+                    dialog-width: 30rem;
+                    TdnPara { text: root.body; }
+                }
+                error := TdnErrorDialog {
+                    title: root.heading;
+                    body: root.body;
+                }
             }
         }
     }
