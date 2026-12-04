@@ -82,12 +82,22 @@ export component AppWindow inherits Window {
     preferred-height: 500 * Tokens.unit + 2 * self.shadow-margin;
     out property <length> shadow-margin: self.rounded ? 32px : 0;
     // `Tokens` can't be exported since Slint can't export its easing properties
-    in-out property <float> ui-scale <=> Tokens.scale;
+    in property <float> ui-scale: 1;
+    in property <float> max-ui-scale: 4;
+    property <float> min-ui-scale: 0.6;
+    property <float> zoom: 1;
+    property <float> zoom-step: 0.1;
+    out property <float> effective-ui-scale: clamp(self.ui-scale * self.zoom, self.min-ui-scale, max(self.min-ui-scale, self.max-ui-scale));
+    changed effective-ui-scale => { Tokens.scale = self.effective-ui-scale; }
     min-width: self.preferred-width;
     max-width: self.preferred-width;
     min-height: self.preferred-height;
     max-height: self.preferred-height;
     default-font-size: 14 * Tokens.unit;
+
+    function zoom-by(step: float) {
+        self.zoom = clamp(self.zoom + step, self.min-ui-scale / self.ui-scale, max(self.min-ui-scale, self.max-ui-scale) / self.ui-scale);
+    }
 
     function focus-page() {
         if Modal.open { return; }
@@ -117,6 +127,7 @@ export component AppWindow inherits Window {
         if pagenum == Pages.network { Network.refresh(); }
     }
     init => {
+        Tokens.scale = self.effective-ui-scale;
         Modal.page = pagenum;
         focus-page();
     }
@@ -160,6 +171,27 @@ export component AppWindow inherits Window {
                     A11y.changed();
                 }
                 shortcut: @keys(Meta + Alt + S);
+            }
+            MenuItem {
+                title: Lang.t("menu-zoom-in", []);
+                activated => { root.zoom-by(root.zoom-step); }
+                shortcut: @keys(Control + Equals);
+            }
+            // the numpad plus doesn't come through as `Equals`
+            MenuItem {
+                title: Lang.t("menu-zoom-in", []);
+                activated => { root.zoom-by(root.zoom-step); }
+                shortcut: @keys(Control + Plus);
+            }
+            MenuItem {
+                title: Lang.t("menu-zoom-out", []);
+                activated => { root.zoom-by(-root.zoom-step); }
+                shortcut: @keys(Control + HyphenMinus);
+            }
+            MenuItem {
+                title: Lang.t("menu-zoom-reset", []);
+                activated => { root.zoom = 1; }
+                shortcut: @keys(Control + Digit0);
             }
         }
     }

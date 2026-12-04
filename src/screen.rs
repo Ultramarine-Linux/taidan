@@ -37,6 +37,10 @@ fn scale_for(screen: (f64, f64)) -> f64 {
     floor_to_hundredths(fill.max(1.).min(fit_with_room_for_panels))
 }
 
+fn max_scale_for(screen: (f64, f64)) -> f64 {
+    floor_to_hundredths(MAX_SCREEN_SHARE * (screen.0 / DESIGN_SIZE.0).min(screen.1 / DESIGN_SIZE.1))
+}
+
 fn screen_override() -> Option<(f64, f64)> {
     let s = std::env::var("TAIDAN_SCREEN").ok()?;
     let (w, h) = s.split_once('x')?;
@@ -71,10 +75,14 @@ impl ScaleToScreen {
     fn apply(&self, screen: (f64, f64)) {
         let Some(ui) = self.0.get().and_then(slint::Weak::upgrade) else { return };
         let margin = 2. * f64::from(ui.get_shadow_margin());
-        let scale = scale_for(((screen.0 - margin).max(1.), (screen.1 - margin).max(1.)));
-        tracing::info!(?screen, scale, "Scaling the window to the screen");
-        #[expect(clippy::cast_possible_truncation, reason = "a scale around 1–3")]
-        ui.set_ui_scale(scale as f32);
+        let usable = ((screen.0 - margin).max(1.), (screen.1 - margin).max(1.));
+        let (scale, max_scale) = (scale_for(usable), max_scale_for(usable));
+        tracing::info!(?screen, scale, max_scale, "Scaling the window to the screen");
+        #[expect(clippy::cast_possible_truncation, reason = "scales around 1–3")]
+        {
+            ui.set_ui_scale(scale as f32);
+            ui.set_max_ui_scale(max_scale as f32);
+        }
     }
 }
 
@@ -137,5 +145,13 @@ mod tests {
         assert!(close(scale_for((1024., 540.)), 0.97));
         assert!(close(scale_for((800., 480.)), 0.86));
         assert!(close(scale_for((640., 400.)), 0.72));
+    }
+
+    #[test]
+    fn caps_zoom_to_the_screen() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(close(max_scale_for((1920., 1080.)), 1.94));
+        assert!(max_scale_for((2560., 1440.)) >= scale_for((2560., 1440.)));
+        assert!(max_scale_for((640., 400.)) >= scale_for((640., 400.)));
     }
 }
