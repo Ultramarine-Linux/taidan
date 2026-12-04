@@ -192,7 +192,7 @@ fn load_hero_images(ui: slint::Weak<crate::ui::AppWindow>) {
             let cfg = app.global::<crate::ui::Cfg<'_>>();
             cfg.set_hero_light(slint::Image::from_rgba8(light_buf));
             cfg.set_hero_dark(slint::Image::from_rgba8(dark_buf));
-            let width = hero_thumb_width(app.get_ui_scale(), app.window().scale_factor());
+            let width = hero_thumb_width(app.get_effective_ui_scale(), app.window().scale_factor());
             tracing::debug!(width, "Making the theme thumbnails");
             crate::ui::spawn_then(
                 app.as_weak(),
