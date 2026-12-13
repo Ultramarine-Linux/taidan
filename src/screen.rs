@@ -1,12 +1,12 @@
 use std::cell::OnceCell;
 use std::rc::Rc;
 
+use slint::ComponentHandle;
 use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::winit::event_loop::ActiveEventLoop;
 use slint::winit_030::winit::monitor::MonitorHandle;
 use slint::winit_030::winit::window::{Window, WindowId};
 use slint::winit_030::{CustomApplicationHandler, EventResult};
-use slint::ComponentHandle;
 
 use crate::ui::AppWindow;
 
