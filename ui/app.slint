@@ -78,8 +78,8 @@ export component AppWindow inherits Window {
     icon: Cfg.distro_icon();
     background: self.rounded ? transparent : Tokens.color-background;
     default-font-family: A11y.legible-font ? "Atkinson Hyperlegible Next" : Cfg.get_string("font", "Geist");
-    preferred-width: 600 * Tokens.unit + 2 * self.shadow-margin;
-    preferred-height: 500 * Tokens.unit + 2 * self.shadow-margin;
+    preferred-width: self.design-width;
+    preferred-height: self.design-height;
     out property <length> shadow-margin: self.rounded ? 32px : 0;
     // `Tokens` can't be exported since Slint can't export its easing properties
     in property <float> ui-scale: 1;
@@ -89,6 +89,9 @@ export component AppWindow inherits Window {
     property <float> zoom-step: 0.1;
     out property <float> effective-ui-scale: clamp(self.ui-scale * self.zoom, self.min-ui-scale, max(self.min-ui-scale, self.max-ui-scale));
     changed effective-ui-scale => { Tokens.scale = self.effective-ui-scale; }
+    // from the scale and not `Tokens.unit`, which only catches up once the `changed` above runs
+    out property <length> design-width: 600px * self.effective-ui-scale + 2 * self.shadow-margin;
+    out property <length> design-height: 500px * self.effective-ui-scale + 2 * self.shadow-margin;
     min-width: self.preferred-width;
     max-width: self.preferred-width;
     min-height: self.preferred-height;

@@ -6,6 +6,7 @@ use slint::winit_030::winit::event_loop::ActiveEventLoop;
 use slint::winit_030::winit::monitor::MonitorHandle;
 use slint::winit_030::winit::window::{Window, WindowId};
 use slint::winit_030::{CustomApplicationHandler, EventResult};
+use slint::ComponentHandle;
 
 use crate::ui::AppWindow;
 
@@ -84,6 +85,20 @@ impl ScaleToScreen {
             ui.set_max_ui_scale(max_scale as f32);
         }
     }
+
+    /* Wayland only tells us the real fractional scale after the window is up, and the size
+     * Slint asks for while that event is handled gets dropped. `winit` re-requests the old
+     * logical size right after it. so, ask again once the event is done.
+     */
+    fn resize_after_the_scale_change(&self) {
+        let Some(ui) = self.0.get().cloned() else { return };
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let Some(ui) = ui.upgrade() else { return };
+            let size = slint::LogicalSize::new(ui.get_design_width(), ui.get_design_height());
+            tracing::debug!(?size, "Resizing the window to the new scale");
+            ui.window().set_size(size);
+        });
+    }
 }
 
 impl CustomApplicationHandler for ScaleToScreen {
@@ -113,6 +128,7 @@ impl CustomApplicationHandler for ScaleToScreen {
             )
         {
             self.apply(screen);
+            self.resize_after_the_scale_change();
         }
         EventResult::Propagate
     }
