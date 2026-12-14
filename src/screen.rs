@@ -80,7 +80,12 @@ impl ScaleToScreen {
         let margin = 2. * f64::from(ui.get_shadow_margin());
         let usable = ((screen.0 - margin).max(1.), (screen.1 - margin).max(1.));
         let (scale, max_scale) = (scale_for(usable), max_scale_for(usable));
-        tracing::info!(?screen, scale, max_scale, "Scaling the window to the screen");
+        tracing::info!(
+            ?screen,
+            scale,
+            max_scale,
+            "Scaling the window to the screen"
+        );
         #[expect(clippy::cast_possible_truncation, reason = "scales around 1–3")]
         {
             ui.set_ui_scale(scale as f32);
@@ -93,7 +98,9 @@ impl ScaleToScreen {
      * logical size right after it. so, ask again once the event is done.
      */
     fn resize_after_the_scale_change(&self) {
-        let Some(ui) = self.0.get().cloned() else { return };
+        let Some(ui) = self.0.get().cloned() else {
+            return;
+        };
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
             let Some(ui) = ui.upgrade() else { return };
             let size = slint::LogicalSize::new(ui.get_design_width(), ui.get_design_height());
