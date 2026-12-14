@@ -18,6 +18,9 @@ window-title = { $distro } Setup
 menu-open-terminal = Open Terminal
 # hidden menu entry for the Meta+Alt+S shortcut, read out by screen readers
 menu-toggle-screen-reader = Toggle Screen Reader
+menu-zoom-in = Zoom In
+menu-zoom-out = Zoom Out
+menu-zoom-reset = Reset Zoom
 steps-useradd = Creating Your Account…
 steps-applysystemsettings = Apply system settings
 steps-dnfdownloadupdate = Downloading System Update…
