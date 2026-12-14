@@ -146,7 +146,11 @@ pub fn fill_settings(settings: &mut crate::settings::Settings, cfg: &crate::cfg:
     settings.ims.retain(|name| {
         let ok = find_im(name).is_some_and(|im| im.available(imf));
         if !ok {
-            tracing::warn!(name, ?imf, "unknown input method, or not available for the framework");
+            tracing::warn!(
+                name,
+                ?imf,
+                "unknown input method, or not available for the framework"
+            );
         }
         ok
     });
@@ -300,7 +304,12 @@ impl XkbKeymap {
             entry("Options", &self.options),
         ];
         if !self.options.is_empty() {
-            entries.push(KConfigEntry::bool("kxkbrc", "Layout", "ResetOldOptions", true));
+            entries.push(KConfigEntry::bool(
+                "kxkbrc",
+                "Layout",
+                "ResetOldOptions",
+                true,
+            ));
         }
         entries
     }
@@ -309,7 +318,9 @@ impl XkbKeymap {
         let mut found = false;
         let mut keymap = Self::default();
         for line in conf.lines().map(str::trim) {
-            let Some((key, val)) = line.split_once('=') else { continue };
+            let Some((key, val)) = line.split_once('=') else {
+                continue;
+            };
             let key = key.trim();
             if line.starts_with('#')
                 || !matches!(key, "XKBLAYOUT" | "XKBMODEL" | "XKBVARIANT" | "XKBOPTIONS")
@@ -332,7 +343,10 @@ impl XkbKeymap {
         let mut keymap = Self::default();
         let mut in_section = false;
         for line in conf.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
-            let words = line.split_whitespace().map(|w| w.trim_matches('"')).collect_vec();
+            let words = line
+                .split_whitespace()
+                .map(|w| w.trim_matches('"'))
+                .collect_vec();
             match words.as_slice() {
                 ["Section", "InputClass"] => in_section = true,
                 ["EndSection", ..] => in_section = false,
@@ -358,11 +372,14 @@ impl XkbKeymap {
                 .inspect_err(|e| tracing::debug!(?e, path, "cannot read the keymap"))
                 .ok()
         };
-        let keymap =
-            match read("/etc/vconsole.conf").await.as_deref().and_then(Self::parse_vconsole) {
-                Some(keymap) => keymap,
-                None => Self::parse_xorg(&read("/etc/X11/xorg.conf.d/00-keyboard.conf").await?),
-            };
+        let keymap = match read("/etc/vconsole.conf")
+            .await
+            .as_deref()
+            .and_then(Self::parse_vconsole)
+        {
+            Some(keymap) => keymap,
+            None => Self::parse_xorg(&read("/etc/X11/xorg.conf.d/00-keyboard.conf").await?),
+        };
         (!keymap.layouts.trim_matches(',').trim().is_empty()).then_some(keymap)
     }
 
@@ -410,7 +427,13 @@ async fn set_gsettings_keymap(user: &str, layout: &str, variant: Option<&str>) -
     // List of input source identifiers available. Each source is specified as a tuple of 2 strings. The first string is the type and can be one of “xkb” or “ibus”. For “xkb” sources the second string is “xkb_layout+xkb_variant” or just “xkb_layout” if a XKB variant isn’t needed. For “ibus” sources the second string is the IBus engine name. An empty list means that the X server’s current XKB layout and variant won’t be touched and IBus won’t be used.
     let sources = XkbKeymap::new(layout, variant).gnome_sources().join(", ");
     let sources = format!("[{sources}]");
-    let argv = ["env", "DISPLAY=:0", "gsettings", "set", "org.gnome.desktop.input-sources"];
+    let argv = [
+        "env",
+        "DISPLAY=:0",
+        "gsettings",
+        "set",
+        "org.gnome.desktop.input-sources",
+    ];
     crate::as_user(user, argv.iter().chain(&["sources", &sources]), None).await
 }
 
@@ -453,7 +476,9 @@ pub async fn apply_keymap_to_user(
     if cfg.systemd_homed() || cfg.desktop() != Desktop::Plasma {
         return Ok(());
     }
-    apply_keymap(settings, &Home::user(settings, cfg).await?, Desktop::Plasma).await.map(drop)
+    apply_keymap(settings, &Home::user(settings, cfg).await?, Desktop::Plasma)
+        .await
+        .map(drop)
 }
 
 pub(crate) async fn apply_keymap(
@@ -464,7 +489,9 @@ pub(crate) async fn apply_keymap(
     if desktop != Desktop::Plasma {
         return Ok(false);
     }
-    let Some(entries) = user_kxkbrc_entries(settings).await else { return Ok(false) };
+    let Some(entries) = user_kxkbrc_entries(settings).await else {
+        return Ok(false);
+    };
     home.run(home.kconfig(&entries).collect())
         .await
         .wrap_msg("cannot write the keyboard layout")?;
@@ -497,7 +524,9 @@ pub async fn set_keymap(
 
     let user = match user {
         Some(user) => user,
-        None => current_user.to_str().ok_or(Err::Msg("current username is not valid UTF-8"))?,
+        None => current_user
+            .to_str()
+            .ok_or(Err::Msg("current username is not valid UTF-8"))?,
     };
     if let Ok(true) = tokio::fs::try_exists("/usr/bin/kwriteconfig6").await {
         set_kde_keymap(user, layout, variant).await?;
@@ -540,7 +569,11 @@ mod tests {
         let conf = "# Written by systemd-localed(8)\nKEYMAP=de\nXKBLAYOUT=\"de,us\"\nXKBMODEL=pc105\nXKBVARIANT=nodeadkeys,\nXKBOPTIONS=grp:alt_shift_toggle\n";
         let km = XkbKeymap::parse_vconsole(conf).unwrap();
         assert_eq!(
-            (km.layouts.as_str(), km.variants.as_str(), km.options.as_str()),
+            (
+                km.layouts.as_str(),
+                km.variants.as_str(),
+                km.options.as_str()
+            ),
             ("de,us", "nodeadkeys,", "grp:alt_shift_toggle")
         );
         assert!(XkbKeymap::parse_vconsole("KEYMAP=us\n#XKBLAYOUT=de\n").is_none());
@@ -548,13 +581,19 @@ mod tests {
         let conf = "Section \"InputClass\"\n        Option \"XkbLayout\" \"cz,us\"\n        Option \"XkbVariant\" \"qwerty,\"\n        Option \"XkbOptions\" \"grp:win_space_toggle\"\nEndSection\n";
         let km = XkbKeymap::parse_xorg(conf);
         assert_eq!(
-            (km.layouts.as_str(), km.variants.as_str(), km.options.as_str()),
+            (
+                km.layouts.as_str(),
+                km.variants.as_str(),
+                km.options.as_str()
+            ),
             ("cz,us", "qwerty,", "grp:win_space_toggle")
         );
         let entries = km.kxkbrc_entries();
         assert!(entries.iter().any(|e| e.key == "ResetOldOptions"));
         assert!(
-            entries.iter().any(|e| e.key == "LayoutList" && e.value.as_deref() == Some("cz,us"))
+            entries
+                .iter()
+                .any(|e| e.key == "LayoutList" && e.value.as_deref() == Some("cz,us"))
         );
     }
 
@@ -575,7 +614,10 @@ mod tests {
         assert!(!XkbKeymap::new("iq", Some("ku_f")).has_latin_fallback());
         assert!(XkbKeymap::new("eg", None).has_latin_fallback());
         let gr = XkbKeymap::new("gr", Some("polytonic"));
-        assert_eq!(gr.gnome_sources(), ["('xkb', 'gr+polytonic')", "('xkb', 'us')"]);
+        assert_eq!(
+            gr.gnome_sources(),
+            ["('xkb', 'gr+polytonic')", "('xkb', 'us')"]
+        );
     }
 
     #[test]
@@ -600,7 +642,10 @@ mod tests {
             ("al", Some("veqilharxhi")),
             ("az", Some("cyrillic")),
         ] {
-            assert!(XkbKeymap::new(layout, variant).has_latin_fallback(), "{layout}({variant:?})");
+            assert!(
+                XkbKeymap::new(layout, variant).has_latin_fallback(),
+                "{layout}({variant:?})"
+            );
         }
         for (layout, variant) in [
             ("dz", None),
@@ -613,7 +658,10 @@ mod tests {
             ("me", Some("latinyz")),
             ("al", Some("plisi")),
         ] {
-            assert!(!XkbKeymap::new(layout, variant).has_latin_fallback(), "{layout}({variant:?})");
+            assert!(
+                !XkbKeymap::new(layout, variant).has_latin_fallback(),
+                "{layout}({variant:?})"
+            );
         }
     }
 
@@ -625,7 +673,10 @@ mod tests {
             if only_in_extras_or_older_xkeyboard_config.contains(&(layout, pattern)) {
                 continue;
             }
-            let variants = &LAYOUTS.get(layout).unwrap_or_else(|| panic!("no {layout}")).variants;
+            let variants = &LAYOUTS
+                .get(layout)
+                .unwrap_or_else(|| panic!("no {layout}"))
+                .variants;
             assert!(
                 variants.keys().any(|v| matches_pattern(pattern, v)),
                 "{layout}({pattern}) matches no variant"
@@ -640,7 +691,10 @@ mod tests {
     #[test]
     fn kxkbrc_clears_options() {
         let has = |km: &XkbKeymap, key: &str| {
-            km.kxkbrc_entries().into_iter().find(|e| e.key == key).map(|e| e.value)
+            km.kxkbrc_entries()
+                .into_iter()
+                .find(|e| e.key == key)
+                .map(|e| e.value)
         };
         let de = XkbKeymap::new("de", None);
         assert_eq!(has(&de, "Options"), Some(Some(String::new())));
@@ -668,9 +722,9 @@ mod tests {
 
     #[test]
     fn every_default_im_exists() {
-        for locale in
-            ["zh_CN", "zh_TW", "zh_HK", "ja_JP", "ko_KR", "vi_VN", "bn_IN", "si_LK", "th_TH"]
-        {
+        for locale in [
+            "zh_CN", "zh_TW", "zh_HK", "ja_JP", "ko_KR", "vi_VN", "bn_IN", "si_LK", "th_TH",
+        ] {
             for imf in [I18nImf::Fcitx5, I18nImf::IBus] {
                 let ims = default_ims(locale, imf);
                 assert_eq!(ims.len(), 1, "{locale} {imf:?}");
@@ -681,8 +735,10 @@ mod tests {
 
     #[test]
     fn fills_settings_from_locale() {
-        let mut settings =
-            crate::settings::Settings { locale: "ja_JP.UTF-8".into(), ..Default::default() };
+        let mut settings = crate::settings::Settings {
+            locale: "ja_JP.UTF-8".into(),
+            ..Default::default()
+        };
         fill_settings(&mut settings, &crate::cfg::Config::default());
         assert_eq!(settings.imf, I18nImf::Fcitx5);
         assert_eq!(settings.ims, ["Mozc"]);
@@ -699,7 +755,11 @@ mod tests {
             steps: vec![
                 crate::steps::ApplySystemSettings {
                     apply_system_settings: vec![
-                        crate::steps::Imf { imf: Some(I18nImf::IBus), ..Default::default() }.into(),
+                        crate::steps::Imf {
+                            imf: Some(I18nImf::IBus),
+                            ..Default::default()
+                        }
+                        .into(),
                     ],
                 }
                 .into(),

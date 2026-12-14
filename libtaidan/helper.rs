@@ -55,55 +55,141 @@ pub enum Verb {
     MarkConfigured,
     Reboot,
     PowerOff,
-    DebugShell { wayland_display: String },
-    StartPortal { socket: String, lang: Option<String>, uri: String },
+    DebugShell {
+        wayland_display: String,
+    },
+    StartPortal {
+        socket: String,
+        lang: Option<String>,
+        uri: String,
+    },
     StopPortal,
     KillLeftovers,
     KillLeftoversNow,
     DropPolkitRule,
-    RecordCreated { user: String, keep_home: bool },
+    RecordCreated {
+        user: String,
+        keep_home: bool,
+    },
     ClearRecord,
-    RemoveUser { user: String, keep_home: bool },
-    UserAdd { user: String, fullname: String, uid: Option<u32> },
-    HomedCreate { user: String, fullname: String, skel: Option<PathBuf> },
-    SetAvatar { user: String },
-    UnlockUser { user: String },
-    HomedUnlock { user: String },
-    AddToVideo { user: String },
-    AsUser { user: String, argv: Vec<String> },
-    AsUserHomed { user: String, argv: Vec<String> },
-    RunTweak { id: String, on: bool },
-    RecordTweaks { ids: Vec<String> },
+    RemoveUser {
+        user: String,
+        keep_home: bool,
+    },
+    UserAdd {
+        user: String,
+        fullname: String,
+        uid: Option<u32>,
+    },
+    HomedCreate {
+        user: String,
+        fullname: String,
+        skel: Option<PathBuf>,
+    },
+    SetAvatar {
+        user: String,
+    },
+    UnlockUser {
+        user: String,
+    },
+    HomedUnlock {
+        user: String,
+    },
+    AddToVideo {
+        user: String,
+    },
+    AsUser {
+        user: String,
+        argv: Vec<String>,
+    },
+    AsUserHomed {
+        user: String,
+        argv: Vec<String>,
+    },
+    RunTweak {
+        id: String,
+        on: bool,
+    },
+    RecordTweaks {
+        ids: Vec<String>,
+    },
     ClearTweakRecord,
     ProxyPersist,
     ProxyRepoOverrides,
     ProxyClear,
-    Location { on: bool },
-    GdmScreenReader { on: bool },
+    Location {
+        on: bool,
+    },
+    GdmScreenReader {
+        on: bool,
+    },
     EnableNtp,
-    SetTimezone { timezone: String },
-    SetHostname { hostname: String, pretty: bool },
-    SetLocale { locale: String },
-    SetX11Keymap { layouts: String, variants: String, options: String },
-    RepoQuery { pkgs: Vec<String> },
-    EnableRepo { repo: String },
-    CoprEnable { copr: String },
-    DnfExtras { pkgs: Vec<String>, download_only: bool },
+    SetTimezone {
+        timezone: String,
+    },
+    SetHostname {
+        hostname: String,
+        pretty: bool,
+    },
+    SetLocale {
+        locale: String,
+    },
+    SetX11Keymap {
+        layouts: String,
+        variants: String,
+        options: String,
+    },
+    RepoQuery {
+        pkgs: Vec<String>,
+    },
+    EnableRepo {
+        repo: String,
+    },
+    CoprEnable {
+        copr: String,
+    },
+    DnfExtras {
+        pkgs: Vec<String>,
+        download_only: bool,
+    },
     DnfSwapFfmpeg,
-    DnfDrivers { pkgs: Vec<String> },
-    RpmOstreeInstall { pkgs: Vec<String> },
-    FlatpakInstall { refs: Vec<String>, download_only: bool },
-    RunScript { script: String },
+    DnfDrivers {
+        pkgs: Vec<String>,
+    },
+    RpmOstreeInstall {
+        pkgs: Vec<String>,
+    },
+    FlatpakInstall {
+        refs: Vec<String>,
+        download_only: bool,
+    },
+    RunScript {
+        script: String,
+    },
     DnfUpgradeOffline,
     DnfOfflineClean,
     DnfOfflineArm,
     NvidiaPrimaryGpu,
     DefaultKernel,
-    SetGrubTheme { theme: crate::theme::GrubTheme },
-    Akmods { kernel: String },
-    InstallCert { network: String, attempt: String, file: String },
-    PruneCerts { network: String, keep: Option<String> },
-    RemoveCertAttempt { network: String, attempt: String },
+    SetGrubTheme {
+        theme: crate::theme::GrubTheme,
+    },
+    Akmods {
+        kernel: String,
+    },
+    InstallCert {
+        network: String,
+        attempt: String,
+        file: String,
+    },
+    PruneCerts {
+        network: String,
+        keep: Option<String>,
+    },
+    RemoveCertAttempt {
+        network: String,
+        attempt: String,
+    },
 }
 
 // `pkexec` clears the environment and logs the arguments, so the request goes on stdin
@@ -162,7 +248,11 @@ impl Verb {
     #[allow(clippy::too_many_lines)]
     pub fn validate(&self, root_caller: bool) -> Result<(), String> {
         let root_only = |what: &str| {
-            if root_caller { Ok(()) } else { Err(format!("{what} is only taken from root")) }
+            if root_caller {
+                Ok(())
+            } else {
+                Err(format!("{what} is only taken from root"))
+            }
         };
         match self {
             Self::MarkConfigured
@@ -211,7 +301,11 @@ impl Verb {
             | Self::UnlockUser { user }
             | Self::HomedUnlock { user }
             | Self::AddToVideo { user } => check_user(user),
-            Self::UserAdd { user, fullname, uid } => {
+            Self::UserAdd {
+                user,
+                fullname,
+                uid,
+            } => {
                 check_user(user)?;
                 check_fullname(fullname)?;
                 match uid {
@@ -221,7 +315,11 @@ impl Verb {
                     _ => Ok(()),
                 }
             }
-            Self::HomedCreate { user, fullname, skel } => {
+            Self::HomedCreate {
+                user,
+                fullname,
+                skel,
+            } => {
                 check_user(user)?;
                 check_fullname(fullname)?;
                 match skel {
@@ -251,18 +349,26 @@ impl Verb {
             Self::SetTimezone { timezone } => check(
                 word(timezone, "/_+-")
                     && !timezone.starts_with('/')
-                    && !timezone.split('/').any(|c| c.is_empty() || c.starts_with('.')),
+                    && !timezone
+                        .split('/')
+                        .any(|c| c.is_empty() || c.starts_with('.')),
                 "timezone",
                 timezone,
             ),
-            Self::SetHostname { hostname, pretty: true } => check(
+            Self::SetHostname {
+                hostname,
+                pretty: true,
+            } => check(
                 !hostname.trim().is_empty()
                     && hostname.len() <= 255
                     && !hostname.contains(char::is_control),
                 "pretty hostname",
                 hostname,
             ),
-            Self::SetHostname { hostname, pretty: false } => check(
+            Self::SetHostname {
+                hostname,
+                pretty: false,
+            } => check(
                 hostname.len() <= 64
                     && word(hostname, "-.")
                     && !hostname.starts_with(['-', '.'])
@@ -270,10 +376,16 @@ impl Verb {
                 "hostname",
                 hostname,
             ),
-            Self::SetLocale { locale } => {
-                check(word(locale, "_.@-") && !locale.starts_with('-'), "locale", locale)
-            }
-            Self::SetX11Keymap { layouts, variants, options } => {
+            Self::SetLocale { locale } => check(
+                word(locale, "_.@-") && !locale.starts_with('-'),
+                "locale",
+                locale,
+            ),
+            Self::SetX11Keymap {
+                layouts,
+                variants,
+                options,
+            } => {
                 for value in [layouts, variants, options] {
                     check(value.is_empty() || word(value, "_,:()+-"), "keymap", value)?;
                 }
@@ -281,14 +393,15 @@ impl Verb {
             }
             Self::RepoQuery { pkgs } => check_pkgs(pkgs, |_| true),
             Self::DnfExtras { pkgs, .. } => check_pkgs(pkgs, |p| root_caller || allowed_extra(p)),
-            Self::DnfDrivers { pkgs } | Self::RpmOstreeInstall { pkgs } => {
-                check_pkgs(pkgs, |p| root_caller || crate::steps::driver_packages().contains(&p))
-            }
+            Self::DnfDrivers { pkgs } | Self::RpmOstreeInstall { pkgs } => check_pkgs(pkgs, |p| {
+                root_caller || crate::steps::driver_packages().contains(&p)
+            }),
             Self::FlatpakInstall { refs, .. } => {
                 if refs.is_empty() {
                     return Err("no flatpaks".to_owned());
                 }
-                refs.iter().try_for_each(|r| check(flatpak_ref(r), "flatpak", r))
+                refs.iter()
+                    .try_for_each(|r| check(flatpak_ref(r), "flatpak", r))
             }
             Self::EnableRepo { repo } => {
                 root_only("a custom repo")?;
@@ -305,17 +418,25 @@ impl Verb {
                 check(word(copr, "/._-") && !copr.starts_with('-'), "copr", copr)
             }
             Self::RunScript { .. } => root_only("a custom script"),
-            Self::Akmods { kernel } => {
-                check(word(kernel, "._+-") && !kernel.starts_with(['-', '.']), "kernel", kernel)
-            }
-            Self::InstallCert { network, attempt, file } => {
+            Self::Akmods { kernel } => check(
+                word(kernel, "._+-") && !kernel.starts_with(['-', '.']),
+                "kernel",
+                kernel,
+            ),
+            Self::InstallCert {
+                network,
+                attempt,
+                file,
+            } => {
                 check_cert_dir(network)?;
                 check_attempt(attempt)?;
                 let (kind, ext) = file.split_once('.').unwrap_or((file, ""));
                 check(
                     matches!(kind, "ca" | "client" | "key" | "pac")
                         && ext.len() <= 8
-                        && ext.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+                        && ext
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
                         && (ext.is_empty() == !file.contains('.')),
                     "certificate file",
                     file,
@@ -339,7 +460,10 @@ fn gfxterm_grub_defaults(defaults: &str) -> String {
     let mut lines = defaults
         .lines()
         .map(|line| {
-            if line.trim_start_matches('#').starts_with("GRUB_TERMINAL_OUTPUT=") {
+            if line
+                .trim_start_matches('#')
+                .starts_with("GRUB_TERMINAL_OUTPUT=")
+            {
                 has_output = true;
                 GFXTERM.to_owned()
             } else if line.starts_with("GRUB_THEME=") {
@@ -357,13 +481,18 @@ fn gfxterm_grub_defaults(defaults: &str) -> String {
 }
 
 fn check(ok: bool, what: &str, value: &str) -> Result<(), String> {
-    if ok { Ok(()) } else { Err(format!("invalid {what} `{}`", value.escape_debug())) }
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("invalid {what} `{}`", value.escape_debug()))
+    }
 }
 
 fn word(s: &str, extra: &str) -> bool {
     !s.is_empty()
         && s.len() <= 255
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
 }
 
 fn flatpak_ref(r: &str) -> bool {
@@ -371,7 +500,9 @@ fn flatpak_ref(r: &str) -> bool {
     let id = |id: &str| {
         let lower = id.to_ascii_lowercase();
         id.split('.').count() >= MIN_APP_ID_PARTS
-            && id.split('.').all(|part| word(part, "_-") && !part.starts_with('-'))
+            && id
+                .split('.')
+                .all(|part| word(part, "_-") && !part.starts_with('-'))
             && !lower.ends_with(".flatpakref")
             && !lower.ends_with(".flatpak")
     };
@@ -387,14 +518,19 @@ fn flatpak_ref(r: &str) -> bool {
 fn check_user(user: &str) -> Result<(), String> {
     match crate::passwd::username_syntax_problem(user) {
         None => Ok(()),
-        Some(problem) => {
-            Err(format!("username `{}` can't be used: {problem:?}", user.escape_debug()))
-        }
+        Some(problem) => Err(format!(
+            "username `{}` can't be used: {problem:?}",
+            user.escape_debug()
+        )),
     }
 }
 
 fn check_fullname(fullname: &str) -> Result<(), String> {
-    check(crate::passwd::sanitize_fullname(fullname) == fullname, "full name", fullname)
+    check(
+        crate::passwd::sanitize_fullname(fullname) == fullname,
+        "full name",
+        fullname,
+    )
 }
 
 fn check_tweak_id(id: &str) -> Result<(), String> {
@@ -406,7 +542,11 @@ fn check_cert_dir(name: &str) -> Result<(), String> {
 }
 
 fn check_attempt(attempt: &str) -> Result<(), String> {
-    check(word(attempt, "") && attempt.chars().all(|c| c.is_ascii_digit()), "attempt", attempt)
+    check(
+        word(attempt, "") && attempt.chars().all(|c| c.is_ascii_digit()),
+        "attempt",
+        attempt,
+    )
 }
 
 fn check_pkgs(pkgs: &[String], allowed: impl Fn(&str) -> bool) -> Result<(), String> {
@@ -414,8 +554,16 @@ fn check_pkgs(pkgs: &[String], allowed: impl Fn(&str) -> bool) -> Result<(), Str
         return Err("no packages".to_owned());
     }
     pkgs.iter().try_for_each(|p| {
-        check(word(p, "@_+.:-") && !p.starts_with(['-', '.', ':']), "package", p)?;
-        if allowed(p) { Ok(()) } else { Err(format!("package `{p}` isn't one Taidan installs")) }
+        check(
+            word(p, "@_+.:-") && !p.starts_with(['-', '.', ':']),
+            "package",
+            p,
+        )?;
+        if allowed(p) {
+            Ok(())
+        } else {
+            Err(format!("package `{p}` isn't one Taidan installs"))
+        }
     })
 }
 
@@ -449,7 +597,9 @@ fn serve() -> Result<i32, String> {
     if uzers::get_effective_uid() != 0 {
         return Err("must be run as root, through pkexec".to_owned());
     }
-    let name = std::env::args().nth(1).ok_or("usage: taidan-helper <verb> <request")?;
+    let name = std::env::args()
+        .nth(1)
+        .ok_or("usage: taidan-helper <verb> <request")?;
     let mut stdin = std::io::stdin().lock();
     let mut line = String::new();
     (&mut stdin)
@@ -465,7 +615,10 @@ fn serve() -> Result<i32, String> {
     };
     let verb = request.verb;
     if verb.name() != name {
-        return Err(format!("the request is for `{}`, not `{name}`", verb.name()));
+        return Err(format!(
+            "the request is for `{}`, not `{name}`",
+            verb.name()
+        ));
     }
     let mut input = vec![];
     stdin
@@ -490,7 +643,12 @@ fn serve() -> Result<i32, String> {
         return Err(format!("the setup is done, `{name}` isn't taken anymore"));
     }
     verb.validate(caller == 0)?;
-    let ctx = Ctx { caller, input, proxy, pass_proxy: verb.uses_network() };
+    let ctx = Ctx {
+        caller,
+        input,
+        proxy,
+        pass_proxy: verb.uses_network(),
+    };
     ctx.execute(&verb)
 }
 
@@ -532,7 +690,10 @@ impl ExitCode for Result<i32, String> {
 impl Ctx {
     fn cmd(&self, program: &str) -> Command {
         let mut cmd = Command::new(program);
-        cmd.env_clear().env("PATH", SAFE_PATH).env("HOME", "/root").current_dir("/");
+        cmd.env_clear()
+            .env("PATH", SAFE_PATH)
+            .env("HOME", "/root")
+            .current_dir("/");
         for (key, value) in std::env::vars_os() {
             let k = key.as_encoded_bytes();
             if k == b"LANG" || k == b"LANGUAGE" || k.starts_with(b"LC_") {
@@ -547,7 +708,11 @@ impl Ctx {
 
     fn run(cmd: &mut Command, input: Option<&[u8]>) -> Result<i32, String> {
         let name = cmd.get_program().to_string_lossy().into_owned();
-        cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+        cmd.stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
         let mut child = match cmd.spawn() {
             Ok(child) => child,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -561,7 +726,9 @@ impl Ctx {
         {
             _ = stdin.write_all(input);
         }
-        let status = child.wait().map_err(|e| format!("cannot wait for {name}: {e}"))?;
+        let status = child
+            .wait()
+            .map_err(|e| format!("cannot wait for {name}: {e}"))?;
         Ok(status.code().unwrap_or(1))
     }
 
@@ -592,7 +759,10 @@ impl Ctx {
                 for marker in crate::UNCONFIGURED_MARKERS {
                     remove_any(marker).map_err(io(marker))?;
                 }
-                self.exec("systemctl", &["disable", "taidan-initial-setup-reconfiguration"])
+                self.exec(
+                    "systemctl",
+                    &["disable", "taidan-initial-setup-reconfiguration"],
+                )
             }
             Verb::Reboot => self.exec("systemctl", &["reboot"]),
             Verb::PowerOff => self.exec("systemctl", &["poweroff"]),
@@ -619,34 +789,51 @@ impl Ctx {
             Verb::DropPolkitRule => exited_0(remove_any(POLKIT_RULE), POLKIT_RULE),
             Verb::RecordCreated { user, keep_home } => {
                 if user_exists(user) {
-                    return Err(format!("`{user}` exists already, only a new user is recorded"));
+                    return Err(format!(
+                        "`{user}` exists already, only a new user is recorded"
+                    ));
                 }
                 let created = std::fs::read_to_string(CREATED_USER_THIS_BOOT).ok();
-                let live = [crate::passwd::recorded_user(), created.map(|u| u.trim().to_owned())]
-                    .into_iter()
-                    .flatten()
-                    .find(|u| user_exists(u));
+                let live = [
+                    crate::passwd::recorded_user(),
+                    created.map(|u| u.trim().to_owned()),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|u| user_exists(u));
                 if let Some(live) = live {
                     return Err(format!("`{live}` was made already, remove it first"));
                 }
-                exited_0(crate::passwd::write_record(user, *keep_home), "cannot write the record")
+                exited_0(
+                    crate::passwd::write_record(user, *keep_home),
+                    "cannot write the record",
+                )
             }
             Verb::ClearRecord => {
                 let record = crate::passwd::CREATED_RECORD;
                 exited_0(remove_any(record), record)
             }
             Verb::RemoveUser { user, keep_home } => self.remove_user(user, *keep_home),
-            Verb::UserAdd { user, fullname, uid } => self.useradd(user, fullname, *uid),
-            Verb::HomedCreate { user, fullname, skel } => {
-                self.homed_create(user, fullname, skel.as_deref())
-            }
+            Verb::UserAdd {
+                user,
+                fullname,
+                uid,
+            } => self.useradd(user, fullname, *uid),
+            Verb::HomedCreate {
+                user,
+                fullname,
+                skel,
+            } => self.homed_create(user, fullname, skel.as_deref()),
             Verb::SetAvatar { user } => {
                 check_created(user)?;
                 let icon = format!("/var/lib/AccountsService/icons/{user}");
                 write_atomic(Path::new(&icon), &self.input, 0o644).map_err(io(&icon))?;
                 let dest = format!("/var/lib/AccountsService/users/{user}");
                 let content = format!("[User]\nIcon={icon}\nSystemAccount=false\n");
-                exited_0(write_atomic(Path::new(&dest), content.as_bytes(), 0o600), &dest)
+                exited_0(
+                    write_atomic(Path::new(&dest), content.as_bytes(), 0o600),
+                    &dest,
+                )
             }
             Verb::UnlockUser { user } => {
                 check_created(user)?;
@@ -672,7 +859,10 @@ impl Ctx {
             Verb::AsUser { user, argv } => {
                 check_created(user)?;
                 let input = (!self.input.is_empty()).then_some(self.input.as_slice());
-                Self::run(self.cmd("runuser").args(["-u", user, "--"]).args(argv), input)
+                Self::run(
+                    self.cmd("runuser").args(["-u", user, "--"]).args(argv),
+                    input,
+                )
             }
             Verb::AsUserHomed { user, argv } => {
                 check_created(user)?;
@@ -699,33 +889,41 @@ impl Ctx {
                 let up = tweak.path.join("up");
                 let up = up.to_str().ok_or("invalid tweak path")?;
                 Self::run(
-                    self.cmd(up).env("PYTHONUNBUFFERED", "1").arg(if *on { "1" } else { "0" }),
+                    self.cmd(up)
+                        .env("PYTHONUNBUFFERED", "1")
+                        .arg(if *on { "1" } else { "0" }),
                     Some(&self.input),
                 )
             }
-            Verb::RecordTweaks { ids } => {
-                exited_0(crate::tweaks::write_on_record(ids), "cannot write the tweaks record")
-            }
-            Verb::ClearTweakRecord => {
-                exited_0(remove_any(crate::tweaks::ON_RECORD), crate::tweaks::ON_RECORD)
-            }
+            Verb::RecordTweaks { ids } => exited_0(
+                crate::tweaks::write_on_record(ids),
+                "cannot write the tweaks record",
+            ),
+            Verb::ClearTweakRecord => exited_0(
+                remove_any(crate::tweaks::ON_RECORD),
+                crate::tweaks::ON_RECORD,
+            ),
             Verb::ProxyPersist => self.request_proxy()?.persist_as_root().map(|()| 0),
             Verb::ProxyRepoOverrides => exited_0(
                 self.request_proxy()?.write_repo_overrides_as_root(),
                 "cannot write the dnf proxy overrides",
             ),
-            Verb::ProxyClear => {
-                exited_0(crate::proxy::clear_as_root(), "cannot remove the saved proxy")
-            }
+            Verb::ProxyClear => exited_0(
+                crate::proxy::clear_as_root(),
+                "cannot remove the saved proxy",
+            ),
             Verb::Location { on } => {
                 // a masked GeoClue would keep GNOME's location switch from turning it back on
                 let gnome = Path::new("/usr/bin/gnome-shell").exists();
                 let mask = !on && !gnome;
-                self.exec("systemctl", &[if mask { "mask" } else { "unmask" }, GEOCLUE_UNIT])
-                    .then_on_success(|| {
-                        let keyfile = (!on && gnome).then_some(LOCATION_OFF_KEYFILE);
-                        self.dconf_keyfile(LOCATION_OFF, keyfile)
-                    })
+                self.exec(
+                    "systemctl",
+                    &[if mask { "mask" } else { "unmask" }, GEOCLUE_UNIT],
+                )
+                .then_on_success(|| {
+                    let keyfile = (!on && gnome).then_some(LOCATION_OFF_KEYFILE);
+                    self.dconf_keyfile(LOCATION_OFF, keyfile)
+                })
             }
             Verb::GdmScreenReader { on } => {
                 if !Path::new(GDM_DCONF_PROFILE).exists() {
@@ -747,11 +945,23 @@ impl Ctx {
             Verb::SetLocale { locale } => {
                 self.exec("localectl", &["set-locale", &format!("LANG={locale}")])
             }
-            Verb::SetX11Keymap { layouts, variants, options } => {
-                self.exec("localectl", &["set-x11-keymap", layouts, "", variants, options])
-            }
+            Verb::SetX11Keymap {
+                layouts,
+                variants,
+                options,
+            } => self.exec(
+                "localectl",
+                &["set-x11-keymap", layouts, "", variants, options],
+            ),
             Verb::RepoQuery { pkgs } => {
-                let mut args = vec!["-q", "repoquery", "--latest-limit", "1", "--qf", "%{name}\\n"];
+                let mut args = vec![
+                    "-q",
+                    "repoquery",
+                    "--latest-limit",
+                    "1",
+                    "--qf",
+                    "%{name}\\n",
+                ];
                 args.extend(pkgs.iter().map(String::as_str));
                 self.exec("dnf5", &args)
             }
@@ -760,11 +970,17 @@ impl Ctx {
                     let from = format!("--from-repofile={repo}");
                     self.exec("dnf5", &["config-manager", "addrepo", "--overwrite", &from])
                 } else {
-                    self.exec("dnf5", &["config-manager", "setopt", &format!("{repo}.enabled=1")])
+                    self.exec(
+                        "dnf5",
+                        &["config-manager", "setopt", &format!("{repo}.enabled=1")],
+                    )
                 }
             }
             Verb::CoprEnable { copr } => self.exec("dnf5", &["copr", "enable", "-y", copr]),
-            Verb::DnfExtras { pkgs, download_only } => {
+            Verb::DnfExtras {
+                pkgs,
+                download_only,
+            } => {
                 let mut args = crate::steps::DNF_EXTRAS_ARGS.to_vec();
                 if *download_only {
                     args.push("--downloadonly");
@@ -772,9 +988,10 @@ impl Ctx {
                 args.extend(pkgs.iter().map(String::as_str));
                 self.exec("dnf5", &args)
             }
-            Verb::DnfSwapFfmpeg => {
-                self.exec("dnf5", &["swap", "-y", "--allowerasing", "ffmpeg-free", "ffmpeg"])
-            }
+            Verb::DnfSwapFfmpeg => self.exec(
+                "dnf5",
+                &["swap", "-y", "--allowerasing", "ffmpeg-free", "ffmpeg"],
+            ),
             Verb::DnfDrivers { pkgs } => {
                 let mut args = vec!["in", "-y", "--allowerasing", "--best"];
                 args.extend(pkgs.iter().map(String::as_str));
@@ -786,8 +1003,15 @@ impl Ctx {
                 args.extend(pkgs.iter().map(String::as_str));
                 self.exec("rpm-ostree", &args)
             }
-            Verb::FlatpakInstall { refs, download_only } => {
-                let stage = if *download_only { "--no-deploy" } else { "--no-pull" };
+            Verb::FlatpakInstall {
+                refs,
+                download_only,
+            } => {
+                let stage = if *download_only {
+                    "--no-deploy"
+                } else {
+                    "--no-pull"
+                };
                 let mut args = vec!["install", "-y", "--noninteractive", stage];
                 args.extend(refs.iter().map(String::as_str));
                 self.exec("flatpak", &args)
@@ -809,7 +1033,11 @@ impl Ctx {
             Verb::DefaultKernel => self.exec("grubby", &["--default-kernel"]),
             Verb::SetGrubTheme { theme } => self.set_grub_theme(*theme),
             Verb::Akmods { kernel } => self.exec("akmods", &["--kernels", kernel]),
-            Verb::InstallCert { network, attempt, file } => {
+            Verb::InstallCert {
+                network,
+                attempt,
+                file,
+            } => {
                 let dest = Path::new(CERT_DIR).join(network).join(attempt).join(file);
                 let content = self.input(1 << 20)?;
                 exited_0(write_atomic(&dest, content, 0o600), &dest.to_string_lossy())
@@ -823,7 +1051,10 @@ impl Ctx {
                 };
                 for entry in entries {
                     let entry = entry.map_err(io(&dir.to_string_lossy()))?;
-                    if keep.as_deref().is_some_and(|keep| entry.file_name() == *keep) {
+                    if keep
+                        .as_deref()
+                        .is_some_and(|keep| entry.file_name() == *keep)
+                    {
                         continue;
                     }
                     remove_any(entry.path()).map_err(io(&entry.path().to_string_lossy()))?;
@@ -883,7 +1114,9 @@ impl Ctx {
     }
 
     fn request_proxy(&self) -> Result<&crate::proxy::Proxy, String> {
-        self.proxy.as_ref().ok_or_else(|| "the request has no proxy".to_owned())
+        self.proxy
+            .as_ref()
+            .ok_or_else(|| "the request has no proxy".to_owned())
     }
 
     fn start_portal(&self, socket: &str, lang: Option<&str>, uri: &str) -> Result<i32, String> {
@@ -906,7 +1139,9 @@ impl Ctx {
                 "--property=ProtectHome=yes",
                 "--property=ProtectSystem=full",
             ])
-            .arg(format!("--property=BindReadOnlyPaths={socket}:{home}/{PORTAL_DISPLAY}"))
+            .arg(format!(
+                "--property=BindReadOnlyPaths={socket}:{home}/{PORTAL_DISPLAY}"
+            ))
             .arg(format!("--setenv=WAYLAND_DISPLAY={PORTAL_DISPLAY}"))
             .arg(format!("--setenv=XDG_RUNTIME_DIR={home}"))
             .arg(format!("--setenv=HOME={home}"));
@@ -930,7 +1165,10 @@ impl Ctx {
         // `pkexec` keeps the helper in the caller's cgroup
         let cgroup =
             std::fs::read_to_string("/proc/self/cgroup").map_err(io("/proc/self/cgroup"))?;
-        let cgroup = cgroup.lines().find_map(|l| l.strip_prefix("0::")).ok_or("no cgroup v2")?;
+        let cgroup = cgroup
+            .lines()
+            .find_map(|l| l.strip_prefix("0::"))
+            .ok_or("no cgroup v2")?;
         let procs = format!("/sys/fs/cgroup{cgroup}/cgroup.procs");
         let me = std::process::id().to_string();
         let pids = std::fs::read_to_string(&procs).map_err(io(&procs))?;
@@ -951,14 +1189,18 @@ impl Ctx {
         let record = crate::passwd::record()
             .filter(|r| r.user == user)
             .ok_or_else(|| format!("`{user}` isn't the user an earlier attempt made"))?;
-        let Some(found) = uzers::get_user_by_name(user) else { return Ok(0) };
+        let Some(found) = uzers::get_user_by_name(user) else {
+            return Ok(0);
+        };
         let uid = found.uid();
         if !crate::passwd::removable(user, uid) {
             return Err(format!("`{user}` isn't a regular user (uid {uid})"));
         }
         let logins = crate::passwd::login_state(user);
         if logins == Some(true) {
-            return Err(format!("`{user}` has logged in, it's someone's account now"));
+            return Err(format!(
+                "`{user}` has logged in, it's someone's account now"
+            ));
         }
         let login_unknown = logins.is_none();
         let keep_home = keep_home || record.keep_home || login_unknown;
@@ -1012,7 +1254,10 @@ impl Ctx {
         let meta = std::fs::symlink_metadata(dir).map_err(io(&dir.to_string_lossy()))?;
         let canonical = std::fs::canonicalize(dir).map_err(io(&dir.to_string_lossy()))?;
         if !meta.is_dir() || meta.uid() != self.caller || canonical != dir {
-            return Err(format!("`{}` isn't a directory of the caller's", dir.display()));
+            return Err(format!(
+                "`{}` isn't a directory of the caller's",
+                dir.display()
+            ));
         }
         Ok(())
     }
@@ -1046,7 +1291,11 @@ impl Ctx {
 // GLib's libproxy resolver reads `http_proxy` and friends, GNOME's would follow its own settings
 fn write_portal_proxy_env(proxy: &crate::proxy::Proxy) -> std::io::Result<PathBuf> {
     let mut vars = String::new();
-    for (key, value) in proxy.vars().into_iter().chain([("GIO_USE_PROXY_RESOLVER", "libproxy")]) {
+    for (key, value) in proxy
+        .vars()
+        .into_iter()
+        .chain([("GIO_USE_PROXY_RESOLVER", "libproxy")])
+    {
         vars.extend([key, "=\"", &systemd_quote(value), "\"\n"]);
     }
     let file = Path::new(RUN_DIR).join("portal-proxy.env");
@@ -1062,12 +1311,14 @@ const DEBUG_SHELL_SCRIPT: &str = "echo 'Taidan has detected Alt+Shift+T. A termi
 
 #[must_use]
 pub fn cmdline_has_debug_shell(cmdline: &str) -> bool {
-    cmdline.split_ascii_whitespace().any(|arg| match arg.split_once('=') {
-        None => arg == "taidan.debug_shell",
-        Some((key, value)) => {
-            key == "taidan.debug_shell" && matches!(value, "1" | "yes" | "y" | "true" | "on")
-        }
-    })
+    cmdline
+        .split_ascii_whitespace()
+        .any(|arg| match arg.split_once('=') {
+            None => arg == "taidan.debug_shell",
+            Some((key, value)) => {
+                key == "taidan.debug_shell" && matches!(value, "1" | "yes" | "y" | "true" | "on")
+            }
+        })
 }
 
 fn check_crypt_hash(hash: &str) -> Result<(), String> {
@@ -1152,8 +1403,12 @@ fn ensure_run_dir() -> std::io::Result<()> {
 
 fn write_created(user: &str) -> Result<(), String> {
     ensure_run_dir().map_err(io(RUN_DIR))?;
-    write_atomic(Path::new(CREATED_USER_THIS_BOOT), format!("{user}\n").as_bytes(), 0o600)
-        .map_err(io(CREATED_USER_THIS_BOOT))
+    write_atomic(
+        Path::new(CREATED_USER_THIS_BOOT),
+        format!("{user}\n").as_bytes(),
+        0o600,
+    )
+    .map_err(io(CREATED_USER_THIS_BOOT))
 }
 
 pub(crate) fn remove_any(path: impl AsRef<Path>) -> std::io::Result<()> {
@@ -1168,16 +1423,23 @@ pub(crate) fn remove_any(path: impl AsRef<Path>) -> std::io::Result<()> {
 
 pub(crate) fn write_atomic(path: &Path, content: &[u8], mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt as _;
-    let dir = path.parent().ok_or_else(|| std::io::Error::other("no parent directory"))?;
-    let name = path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent directory"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("no file name"))?;
     std::fs::create_dir_all(dir)?;
     let mut tmp_name = OsString::from(".");
     tmp_name.push(name);
     tmp_name.push(".taidan-tmp");
     let tmp = dir.join(tmp_name);
     remove_any(&tmp)?;
-    let mut file =
-        std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&tmp)?;
     file.set_permissions(std::fs::Permissions::from_mode(mode))?;
     file.write_all(content)?;
     file.sync_all()?;
@@ -1200,7 +1462,10 @@ pub fn stdin(verb: &Verb, input: &[u8]) -> Vec<u8> {
 
 #[must_use]
 pub fn stdin_with_proxy(verb: &Verb, input: &[u8], proxy: Option<&crate::proxy::Proxy>) -> Vec<u8> {
-    let request = Request { verb: verb.clone(), proxy: proxy.cloned() };
+    let request = Request {
+        verb: verb.clone(),
+        proxy: proxy.cloned(),
+    };
     let mut out = serde_json::to_vec(&request).unwrap_or_default();
     out.push(b'\n');
     out.extend_from_slice(input);
@@ -1233,7 +1498,9 @@ mod tests {
             Verb::MarkConfigured,
             Verb::Reboot,
             Verb::PowerOff,
-            Verb::DebugShell { wayland_display: s("wayland-0") },
+            Verb::DebugShell {
+                wayland_display: s("wayland-0"),
+            },
             Verb::StartPortal {
                 socket: s("/run/user/990/wayland-0"),
                 lang: Some(s("en_US.UTF-8")),
@@ -1243,10 +1510,20 @@ mod tests {
             Verb::KillLeftovers,
             Verb::KillLeftoversNow,
             Verb::DropPolkitRule,
-            Verb::RecordCreated { user: user.clone(), keep_home: false },
+            Verb::RecordCreated {
+                user: user.clone(),
+                keep_home: false,
+            },
             Verb::ClearRecord,
-            Verb::RemoveUser { user: user.clone(), keep_home: true },
-            Verb::UserAdd { user: user.clone(), fullname: s("Cypress Reed"), uid: Some(1000) },
+            Verb::RemoveUser {
+                user: user.clone(),
+                keep_home: true,
+            },
+            Verb::UserAdd {
+                user: user.clone(),
+                fullname: s("Cypress Reed"),
+                uid: Some(1000),
+            },
             Verb::HomedCreate {
                 user: user.clone(),
                 fullname: s("Cypress"),
@@ -1260,9 +1537,17 @@ mod tests {
                 user: user.clone(),
                 argv: vec![s("kwriteconfig6"), s("--file"), s("kxkbrc")],
             },
-            Verb::AsUserHomed { user, argv: vec![s("sh"), s("-c"), s("true")] },
-            Verb::RunTweak { id: s("mtu-probing"), on: true },
-            Verb::RecordTweaks { ids: vec![s("mtu-probing"), s("?cachyos-kernel")] },
+            Verb::AsUserHomed {
+                user,
+                argv: vec![s("sh"), s("-c"), s("true")],
+            },
+            Verb::RunTweak {
+                id: s("mtu-probing"),
+                on: true,
+            },
+            Verb::RecordTweaks {
+                ids: vec![s("mtu-probing"), s("?cachyos-kernel")],
+            },
             Verb::ClearTweakRecord,
             Verb::ProxyPersist,
             Verb::ProxyRepoOverrides,
@@ -1270,37 +1555,68 @@ mod tests {
             Verb::Location { on: false },
             Verb::GdmScreenReader { on: true },
             Verb::EnableNtp,
-            Verb::SetTimezone { timezone: s("America/Denver") },
-            Verb::SetHostname { hostname: s("cypresss-laptop"), pretty: false },
-            Verb::SetLocale { locale: s("en_US.UTF-8") },
+            Verb::SetTimezone {
+                timezone: s("America/Denver"),
+            },
+            Verb::SetHostname {
+                hostname: s("cypresss-laptop"),
+                pretty: false,
+            },
+            Verb::SetLocale {
+                locale: s("en_US.UTF-8"),
+            },
             Verb::SetX11Keymap {
                 layouts: s("us,ru"),
                 variants: s(","),
                 options: s("grp:alt_shift_toggle"),
             },
-            Verb::RepoQuery { pkgs: vec![s("langpacks-pt_BR")] },
+            Verb::RepoQuery {
+                pkgs: vec![s("langpacks-pt_BR")],
+            },
             Verb::EnableRepo { repo: s("terra") },
-            Verb::CoprEnable { copr: s("owner/project") },
-            Verb::DnfExtras { pkgs: vec![s("@multimedia")], download_only: true },
+            Verb::CoprEnable {
+                copr: s("owner/project"),
+            },
+            Verb::DnfExtras {
+                pkgs: vec![s("@multimedia")],
+                download_only: true,
+            },
             Verb::DnfSwapFfmpeg,
-            Verb::DnfDrivers { pkgs: vec![s("akmod-nvidia")] },
-            Verb::RpmOstreeInstall { pkgs: vec![s("broadcom-wl")] },
-            Verb::FlatpakInstall { refs: vec![s("org.mozilla.firefox")], download_only: false },
+            Verb::DnfDrivers {
+                pkgs: vec![s("akmod-nvidia")],
+            },
+            Verb::RpmOstreeInstall {
+                pkgs: vec![s("broadcom-wl")],
+            },
+            Verb::FlatpakInstall {
+                refs: vec![s("org.mozilla.firefox")],
+                download_only: false,
+            },
             Verb::RunScript { script: s("true") },
             Verb::DnfUpgradeOffline,
             Verb::DnfOfflineClean,
             Verb::DnfOfflineArm,
             Verb::NvidiaPrimaryGpu,
             Verb::DefaultKernel,
-            Verb::SetGrubTheme { theme: crate::theme::GrubTheme::Darker },
-            Verb::Akmods { kernel: s("6.17.1-300.fc43.x86_64") },
+            Verb::SetGrubTheme {
+                theme: crate::theme::GrubTheme::Darker,
+            },
+            Verb::Akmods {
+                kernel: s("6.17.1-300.fc43.x86_64"),
+            },
             Verb::InstallCert {
                 network: s("corp-wifi-436f7270"),
                 attempt: s("1760000000"),
                 file: s("ca.pem"),
             },
-            Verb::PruneCerts { network: s("wired"), keep: Some(s("1760000000")) },
-            Verb::RemoveCertAttempt { network: s("wired"), attempt: s("1760000000") },
+            Verb::PruneCerts {
+                network: s("wired"),
+                keep: Some(s("1760000000")),
+            },
+            Verb::RemoveCertAttempt {
+                network: s("wired"),
+                attempt: s("1760000000"),
+            },
         ]
     }
 
@@ -1332,7 +1648,10 @@ mod tests {
             gfxterm_grub_defaults(&gfxterm_grub_defaults(fedora)),
             gfxterm_grub_defaults(fedora)
         );
-        assert_eq!(gfxterm_grub_defaults(""), "GRUB_TERMINAL_OUTPUT=\"gfxterm\"\n");
+        assert_eq!(
+            gfxterm_grub_defaults(""),
+            "GRUB_TERMINAL_OUTPUT=\"gfxterm\"\n"
+        );
         assert_eq!(
             gfxterm_grub_defaults("#GRUB_TERMINAL_OUTPUT=console\n"),
             "GRUB_TERMINAL_OUTPUT=\"gfxterm\"\n"
@@ -1343,14 +1662,28 @@ mod tests {
     fn root_only_verbs() {
         for verb in [
             Verb::EnableRepo { repo: s("terra") },
-            Verb::CoprEnable { copr: s("owner/project") },
+            Verb::CoprEnable {
+                copr: s("owner/project"),
+            },
             Verb::RunScript { script: s("true") },
         ] {
             assert!(verb.validate(false).is_err(), "{verb:?}");
             assert!(verb.validate(true).is_ok(), "{verb:?}");
         }
-        assert!(Verb::EnableRepo { repo: s("http://evil/x.repo") }.validate(true).is_err());
-        assert!(Verb::EnableRepo { repo: s("--setopt=x") }.validate(true).is_err());
+        assert!(
+            Verb::EnableRepo {
+                repo: s("http://evil/x.repo")
+            }
+            .validate(true)
+            .is_err()
+        );
+        assert!(
+            Verb::EnableRepo {
+                repo: s("--setopt=x")
+            }
+            .validate(true)
+            .is_err()
+        );
     }
 
     #[test]
@@ -1370,11 +1703,18 @@ mod tests {
         let ok = |u: &str| Verb::UnlockUser { user: s(u) }.validate(false).is_ok();
         assert!(ok("cypress"));
         assert!(ok("a-b_c1"));
-        for bad in ["root", "taidan", "nobody", "-r", "Cypress", "a b", "a:b", "", "../x", "a/b"] {
+        for bad in [
+            "root", "taidan", "nobody", "-r", "Cypress", "a b", "a:b", "", "../x", "a/b",
+        ] {
             assert!(!ok(bad), "{bad}");
         }
         let add = |fullname: &str, uid| {
-            Verb::UserAdd { user: s("cypress"), fullname: s(fullname), uid }.validate(false)
+            Verb::UserAdd {
+                user: s("cypress"),
+                fullname: s(fullname),
+                uid,
+            }
+            .validate(false)
         };
         assert!(add("Cypress Reed", None).is_ok());
         assert!(add("Cypress Reed", Some(1001)).is_ok());
@@ -1384,8 +1724,12 @@ mod tests {
         assert!(add("two\nlines", None).is_err());
         assert!(add("a,b", None).is_err());
         let skel = |p: &str| {
-            Verb::HomedCreate { user: s("cypress"), fullname: s("C"), skel: Some(p.into()) }
-                .validate(false)
+            Verb::HomedCreate {
+                user: s("cypress"),
+                fullname: s("C"),
+                skel: Some(p.into()),
+            }
+            .validate(false)
         };
         assert!(skel("/tmp/libtaidan-x/skel").is_ok());
         assert!(skel("skel").is_err());
@@ -1394,29 +1738,50 @@ mod tests {
     #[test]
     fn as_user_argv() {
         let ok = |argv: &[&str]| {
-            Verb::AsUser { user: s("cypress"), argv: argv.iter().map(|a| s(a)).collect() }
-                .validate(false)
-                .is_ok()
+            Verb::AsUser {
+                user: s("cypress"),
+                argv: argv.iter().map(|a| s(a)).collect(),
+            }
+            .validate(false)
+            .is_ok()
         };
         assert!(ok(&["kwriteconfig6", "--file", "x"]));
         assert!(!ok(&[]));
         assert!(!ok(&["--preserve-environment"]));
         assert!(!ok(&[""]));
         assert!(!ok(&["sh", "a\0b"]));
-        assert!(Verb::AsUser { user: s("root"), argv: vec![s("sh")] }.validate(true).is_err());
+        assert!(
+            Verb::AsUser {
+                user: s("root"),
+                argv: vec![s("sh")]
+            }
+            .validate(true)
+            .is_err()
+        );
     }
 
     #[test]
     fn packages() {
         let extras = |pkgs: &[&str], root| {
-            Verb::DnfExtras { pkgs: pkgs.iter().map(|p| s(p)).collect(), download_only: false }
-                .validate(root)
+            Verb::DnfExtras {
+                pkgs: pkgs.iter().map(|p| s(p)).collect(),
+                download_only: false,
+            }
+            .validate(root)
         };
         assert!(
-            extras(&["@multimedia", "langpacks-pt_BR", "ultramarine-langpacks-zh"], false).is_ok()
+            extras(
+                &["@multimedia", "langpacks-pt_BR", "ultramarine-langpacks-zh"],
+                false
+            )
+            .is_ok()
         );
         assert!(
-            extras(&["fcitx5-autostart", "ibus-wayland", "fcitx5-chinese-addons"], false).is_ok()
+            extras(
+                &["fcitx5-autostart", "ibus-wayland", "fcitx5-chinese-addons"],
+                false
+            )
+            .is_ok()
         );
         assert!(extras(&["fcitx5-mozc", "ibus-chewing"], false).is_ok());
         assert!(extras(&["sudo"], false).is_err());
@@ -1429,16 +1794,29 @@ mod tests {
         assert!(extras(&["https://evil/x.rpm"], true).is_err());
         assert!(extras(&["langpacks-../x"], false).is_err());
         let drivers = |pkgs: &[&str], root| {
-            Verb::DnfDrivers { pkgs: pkgs.iter().map(|p| s(p)).collect() }.validate(root)
+            Verb::DnfDrivers {
+                pkgs: pkgs.iter().map(|p| s(p)).collect(),
+            }
+            .validate(root)
         };
         assert!(
-            drivers(&["terra-release-nvidia", "nvidia-driver-580xx", "broadcom-wl"], false).is_ok()
+            drivers(
+                &["terra-release-nvidia", "nvidia-driver-580xx", "broadcom-wl"],
+                false
+            )
+            .is_ok()
         );
         assert!(drivers(&["@multimedia"], false).is_err());
-        let ostree = Verb::RpmOstreeInstall { pkgs: vec![s("akmod-wl"), s("broadcom-wl")] };
+        let ostree = Verb::RpmOstreeInstall {
+            pkgs: vec![s("akmod-wl"), s("broadcom-wl")],
+        };
         assert!(ostree.validate(false).is_ok());
         let flatpak = |r: &str| {
-            Verb::FlatpakInstall { refs: vec![s(r)], download_only: true }.validate(false)
+            Verb::FlatpakInstall {
+                refs: vec![s(r)],
+                download_only: true,
+            }
+            .validate(false)
         };
         assert!(flatpak("org.mozilla.firefox").is_ok());
         assert!(flatpak("app/org.gimp.GIMP/x86_64/stable").is_ok());
@@ -1468,14 +1846,24 @@ mod tests {
 
     #[test]
     fn tweaks() {
-        let ok = |id: &str| Verb::RunTweak { id: s(id), on: true }.validate(false).is_ok();
+        let ok = |id: &str| {
+            Verb::RunTweak {
+                id: s(id),
+                on: true,
+            }
+            .validate(false)
+            .is_ok()
+        };
         assert!(ok("mtu-probing"));
         assert!(ok("cachyos_kernel"));
         for bad in ["", "..", "../../bin", "a/b", ".hidden", "-x", "a b"] {
             assert!(!ok(bad), "{bad}");
         }
         let record = |ids: &[&str]| {
-            Verb::RecordTweaks { ids: ids.iter().map(|i| s(i)).collect() }.validate(false)
+            Verb::RecordTweaks {
+                ids: ids.iter().map(|i| s(i)).collect(),
+            }
+            .validate(false)
         };
         assert!(record(&["a", "?b"]).is_ok());
         assert!(record(&[]).is_ok());
@@ -1489,11 +1877,24 @@ mod tests {
         assert!(tz("America/Argentina/Buenos_Aires"));
         assert!(tz("Etc/GMT+5"));
         assert!(tz("UTC"));
-        for bad in ["/etc/passwd", "../../etc/passwd", "America/../../x", "a//b", "", "a b"] {
+        for bad in [
+            "/etc/passwd",
+            "../../etc/passwd",
+            "America/../../x",
+            "a//b",
+            "",
+            "a b",
+        ] {
             assert!(!tz(bad), "{bad}");
         }
-        let host =
-            |h: &str, pretty| Verb::SetHostname { hostname: s(h), pretty }.validate(false).is_ok();
+        let host = |h: &str, pretty| {
+            Verb::SetHostname {
+                hostname: s(h),
+                pretty,
+            }
+            .validate(false)
+            .is_ok()
+        };
         assert!(host("cypresss-laptop", false));
         assert!(!host("-x", false));
         assert!(!host("a b", false));
@@ -1507,9 +1908,13 @@ mod tests {
         assert!(!locale("en_US.UTF-8 LC_ALL=C"));
         assert!(!locale("--help"));
         let keymap = |l: &str, o: &str| {
-            Verb::SetX11Keymap { layouts: s(l), variants: s(""), options: s(o) }
-                .validate(false)
-                .is_ok()
+            Verb::SetX11Keymap {
+                layouts: s(l),
+                variants: s(""),
+                options: s(o),
+            }
+            .validate(false)
+            .is_ok()
         };
         assert!(keymap("us,ru", "grp:win_space_toggle"));
         assert!(!keymap("us ru", ""));
@@ -1523,43 +1928,78 @@ mod tests {
     #[test]
     fn certs() {
         let file = |f: &str| {
-            Verb::InstallCert { network: s("wired"), attempt: s("123"), file: s(f) }
-                .validate(false)
-                .is_ok()
+            Verb::InstallCert {
+                network: s("wired"),
+                attempt: s("123"),
+                file: s(f),
+            }
+            .validate(false)
+            .is_ok()
         };
         assert!(file("ca.pem"));
         assert!(file("key"));
         assert!(file("pac.p12"));
-        for bad in ["ca.", "evil.pem", "ca.pem/x", "ca.PEM", "ca.toolongext", "../ca.pem", "ca.p.m"]
-        {
+        for bad in [
+            "ca.",
+            "evil.pem",
+            "ca.pem/x",
+            "ca.PEM",
+            "ca.toolongext",
+            "../ca.pem",
+            "ca.p.m",
+        ] {
             assert!(!file(bad), "{bad}");
         }
         let net = |n: &str, a: &str| {
-            Verb::RemoveCertAttempt { network: s(n), attempt: s(a) }.validate(false).is_ok()
+            Verb::RemoveCertAttempt {
+                network: s(n),
+                attempt: s(a),
+            }
+            .validate(false)
+            .is_ok()
         };
         assert!(net("cafe-436166c3a9", "1760000000"));
         assert!(!net("..", "1"));
         assert!(!net("wired", ".."));
         assert!(!net("wired", ""));
         assert!(!net("a/b", "1"));
-        assert!(Verb::PruneCerts { network: s("wired"), keep: None }.validate(false).is_ok());
         assert!(
-            Verb::PruneCerts { network: s("wired"), keep: Some(s("../x")) }
-                .validate(false)
-                .is_err()
+            Verb::PruneCerts {
+                network: s("wired"),
+                keep: None
+            }
+            .validate(false)
+            .is_ok()
+        );
+        assert!(
+            Verb::PruneCerts {
+                network: s("wired"),
+                keep: Some(s("../x"))
+            }
+            .validate(false)
+            .is_err()
         );
     }
 
     #[test]
     fn portal_and_debug_shell() {
         let portal = |socket: &str, uri: &str| {
-            Verb::StartPortal { socket: s(socket), lang: None, uri: s(uri) }.validate(false).is_ok()
+            Verb::StartPortal {
+                socket: s(socket),
+                lang: None,
+                uri: s(uri),
+            }
+            .validate(false)
+            .is_ok()
         };
         assert!(portal("/run/user/990/wayland-0", "https://example.com/"));
         assert!(!portal("/run/user/990/wayland-0", "file:///etc/shadow"));
         assert!(!portal("/run/user/990/wayland-0", "javascript:alert(1)"));
         assert!(!portal("/tmp/wayland-0", "http://example.com/"));
-        assert!(!portal("/run/user/990/../0/wayland-0", "http://example.com/"));
+        assert!(!portal(
+            "/run/user/990/../0/wayland-0",
+            "http://example.com/"
+        ));
         assert!(!portal("/run/user/990/a:b", "http://example.com/"));
         let lang = Verb::StartPortal {
             socket: s("/run/user/1/w"),
@@ -1567,7 +2007,13 @@ mod tests {
             uri: s("http://a/"),
         };
         assert!(lang.validate(false).is_err());
-        let display = |d: &str| Verb::DebugShell { wayland_display: s(d) }.validate(false).is_ok();
+        let display = |d: &str| {
+            Verb::DebugShell {
+                wayland_display: s(d),
+            }
+            .validate(false)
+            .is_ok()
+        };
         assert!(display("wayland-0"));
         assert!(!display("../../../tmp/sock"));
         assert!(!display(""));
@@ -1575,10 +2021,14 @@ mod tests {
 
     #[test]
     fn debug_shell_needs_the_flag() {
-        assert!(cmdline_has_debug_shell("BOOT_IMAGE=/vmlinuz ro taidan.debug_shell quiet\n"));
+        assert!(cmdline_has_debug_shell(
+            "BOOT_IMAGE=/vmlinuz ro taidan.debug_shell quiet\n"
+        ));
         assert!(cmdline_has_debug_shell("ro taidan.debug_shell=1"));
         assert!(cmdline_has_debug_shell("ro taidan.debug_shell=yes"));
-        assert!(!cmdline_has_debug_shell("BOOT_IMAGE=/vmlinuz ro rhgb quiet\n"));
+        assert!(!cmdline_has_debug_shell(
+            "BOOT_IMAGE=/vmlinuz ro rhgb quiet\n"
+        ));
         assert!(!cmdline_has_debug_shell("ro taidan.debug_shell=0"));
         assert!(!cmdline_has_debug_shell("ro taidan.debug_shell=no"));
         assert!(!cmdline_has_debug_shell("ro systemd.debug_shell"));
@@ -1606,8 +2056,11 @@ mod tests {
 
     #[test]
     fn after_setup_is_narrow() {
-        let after: Vec<_> =
-            every_verb().into_iter().filter(Verb::after_setup).map(|v| v.name()).collect();
+        let after: Vec<_> = every_verb()
+            .into_iter()
+            .filter(Verb::after_setup)
+            .map(|v| v.name())
+            .collect();
         assert_eq!(
             after,
             [
@@ -1645,7 +2098,10 @@ mod tests {
         write_atomic(&path, b"two", 0o644).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o644);
-        assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+            1
+        );
         remove_any(dir.path().join("a")).unwrap();
         remove_any(dir.path().join("a")).unwrap();
         assert!(!dir.path().join("a").exists());

@@ -61,7 +61,10 @@ pub(crate) fn deserialize_modules<'de, D: serde::Deserializer<'de>>(
     use serde::de::Error as _;
     let modules = <Vec<Module> as serde::Deserialize>::deserialize(de)?;
     for (index, module) in modules.iter().enumerate() {
-        if modules[..index].iter().any(|other| other.stage() == module.stage()) {
+        if modules[..index]
+            .iter()
+            .any(|other| other.stage() == module.stage())
+        {
             return Err(D::Error::custom("duplicate stage configuration"));
         }
     }
@@ -71,7 +74,10 @@ pub(crate) fn deserialize_modules<'de, D: serde::Deserializer<'de>>(
 /// Fill omitted stages with default objects and retain the dependency-safe order.
 #[must_use]
 pub fn configured_steps(cfg: &crate::cfg::Config) -> Vec<Module> {
-    Stage::all().iter().map(|stage| stage.configured(cfg)).collect()
+    Stage::all()
+        .iter()
+        .map(|stage| stage.configured(cfg))
+        .collect()
 }
 
 pub(crate) use _00_useradd::previous_uid;
@@ -101,14 +107,20 @@ async fn flatpaks_and_packages<C: crate::Callback>(
         if refs.is_empty() {
             return Ok(());
         }
-        let verb = crate::Verb::FlatpakInstall { refs: refs.to_vec(), download_only };
+        let verb = crate::Verb::FlatpakInstall {
+            refs: refs.to_vec(),
+            download_only,
+        };
         crate::dnf::run_logged(callback, "flatpak", &verb, &[], |_| {}).await
     };
     let packages = async {
         if pkgs.is_empty() {
             return Ok(());
         }
-        let verb = crate::Verb::DnfExtras { pkgs: pkgs.to_vec(), download_only };
+        let verb = crate::Verb::DnfExtras {
+            pkgs: pkgs.to_vec(),
+            download_only,
+        };
         crate::dnf::handle_dnf(callback, verb).await
     };
     // flatpak and dnf don't affect each other, and neither is cancelled when the other fails
@@ -159,8 +171,11 @@ impl Stage {
 
     #[must_use]
     pub fn configured(self, cfg: &crate::cfg::Config) -> Module {
-        cfg.steps.iter().find(|module| module.stage() == self).cloned().unwrap_or_else(
-            || match self {
+        cfg.steps
+            .iter()
+            .find(|module| module.stage() == self)
+            .cloned()
+            .unwrap_or_else(|| match self {
                 Self::UserAdd => UserAdd::default().into(),
                 Self::SystemSetup => SystemSetup::default().into(),
                 Self::DnfDownloadApps => DnfDownloadApps::default().into(),
@@ -168,8 +183,7 @@ impl Stage {
                 Self::DriversCodecs => DriversCodecs::default().into(),
                 Self::ApplySystemSettings => ApplySystemSettings::default().into(),
                 Self::DownloadUpdates => DownloadUpdates::default().into(),
-            },
-        )
+            })
     }
 }
 
@@ -224,15 +238,26 @@ pub async fn plan(settings: &crate::settings::Settings, cfg: &crate::cfg::Config
 #[must_use]
 pub fn group_quick_stages(stages: &[(Stage, bool)]) -> Vec<Step> {
     let count = stages.iter().filter(|(_, lengthy)| *lengthy).count();
-    let first = stages.iter().find(|(_, lengthy)| *lengthy).map_or(Stage::SystemSetup, |s| s.0);
-    let mut step = Step { stage: first, num: 1, count: count.max(1) };
+    let first = stages
+        .iter()
+        .find(|(_, lengthy)| *lengthy)
+        .map_or(Stage::SystemSetup, |s| s.0);
+    let mut step = Step {
+        stage: first,
+        num: 1,
+        count: count.max(1),
+    };
     let mut seen = 0;
     stages
         .iter()
         .map(|&(stage, lengthy)| {
             if lengthy {
                 seen += 1;
-                step = Step { stage, num: seen, ..step };
+                step = Step {
+                    stage,
+                    num: seen,
+                    ..step
+                };
             }
             step
         })
@@ -304,7 +329,10 @@ mod tests {
         )
         .unwrap();
         let modules = configured_steps(&cfg);
-        assert_eq!(modules.iter().map(InstallStep::stage).collect::<Vec<_>>(), Stage::all());
+        assert_eq!(
+            modules.iter().map(InstallStep::stage).collect::<Vec<_>>(),
+            Stage::all()
+        );
         let Module::ApplySystemSettings(settings) = &modules[5] else {
             panic!("expected apply-system-settings module");
         };
@@ -321,15 +349,27 @@ mod tests {
     #[tokio::test]
     async fn enum_dispatch_forwards_async_pre_and_run_with_generic_callback() {
         // download-updates is a no-op without dnf. Unexpected callback calls fail the test.
-        let settings = crate::settings::Settings { nointernet: true, ..Default::default() };
+        let settings = crate::settings::Settings {
+            nointernet: true,
+            ..Default::default()
+        };
         let cfg = crate::cfg::Config {
-            steps: vec![SystemSetup { skip_dnf: Some(true), ..Default::default() }.into()],
+            steps: vec![
+                SystemSetup {
+                    skip_dnf: Some(true),
+                    ..Default::default()
+                }
+                .into(),
+            ],
             ..Default::default()
         };
         let module: Module = DownloadUpdates::default().into();
         let mut prepared = settings.clone();
         module.pre(&mut prepared, &cfg).await.unwrap();
-        module.run(&prepared, &cfg, &|_| panic!("offline step sent a message")).await.unwrap();
+        module
+            .run(&prepared, &cfg, &|_| panic!("offline step sent a message"))
+            .await
+            .unwrap();
     }
 
     #[test]
@@ -344,7 +384,10 @@ mod tests {
             (ApplySystemSettings, false),
             (DownloadUpdates, true),
         ]);
-        let shown = steps.iter().map(|s| (s.stage, s.num, s.count)).collect::<Vec<_>>();
+        let shown = steps
+            .iter()
+            .map(|s| (s.stage, s.num, s.count))
+            .collect::<Vec<_>>();
         assert_eq!(
             shown,
             [
@@ -363,6 +406,11 @@ mod tests {
     fn nothing_lengthy_is_one_step() {
         let steps =
             group_quick_stages(&[(Stage::UserAdd, false), (Stage::ApplySystemSettings, false)]);
-        assert!(steps.iter().all(|s| *s == Step { stage: Stage::SystemSetup, num: 1, count: 1 }));
+        assert!(steps.iter().all(|s| *s
+            == Step {
+                stage: Stage::SystemSetup,
+                num: 1,
+                count: 1
+            }));
     }
 }

@@ -23,10 +23,12 @@ pub enum ImfStart {
 impl Imf {
     #[must_use]
     pub fn framework(self, cfg: &crate::cfg::Config) -> i18n::I18nImf {
-        self.imf.or(cfg.legacy_imf()).unwrap_or(match cfg.desktop() {
-            Desktop::Gnome => i18n::I18nImf::IBus,
-            _ => i18n::I18nImf::Fcitx5,
-        })
+        self.imf
+            .or(cfg.legacy_imf())
+            .unwrap_or(match cfg.desktop() {
+                Desktop::Gnome => i18n::I18nImf::IBus,
+                _ => i18n::I18nImf::Fcitx5,
+            })
     }
 
     #[must_use]
@@ -72,11 +74,21 @@ impl Imf {
         if in_skel.as_ref().map(|s| &s.ims) == installed.as_ref().map(|s| &s.ims) {
             return;
         }
-        tracing::info!(?installed, "some input methods didn't install, fixing the home");
-        let settings = &installed
-            .unwrap_or_else(|| crate::settings::Settings { ims: vec![], ..settings.clone() });
+        tracing::info!(
+            ?installed,
+            "some input methods didn't install, fixing the home"
+        );
+        let settings = &installed.unwrap_or_else(|| crate::settings::Settings {
+            ims: vec![],
+            ..settings.clone()
+        });
         let res = async {
-            apply(settings, &Home::user(settings, cfg).await?, self.start(cfg.desktop())).await
+            apply(
+                settings,
+                &Home::user(settings, cfg).await?,
+                self.start(cfg.desktop()),
+            )
+            .await
         };
         if let Err(e) = res.await {
             tracing::warn!(?e, "cannot fix the input methods in the systemd-homed home");
@@ -114,7 +126,12 @@ async fn run(imf: Imf, settings: &crate::settings::Settings, cfg: &crate::cfg::C
         return Ok(());
     };
     let res = async {
-        apply(installed, &Home::user(settings, cfg).await?, imf.start(cfg.desktop())).await
+        apply(
+            installed,
+            &Home::user(settings, cfg).await?,
+            imf.start(cfg.desktop()),
+        )
+        .await
     };
     if let Err(e) = res.await {
         tracing::warn!(?e, "cannot setup IMFs");
@@ -139,7 +156,9 @@ async fn with_installed_ims(
     }
     let mut ims = vec![];
     for name in &settings.ims {
-        let Some(pkg) = i18n::find_im(name).and_then(|im| im.pkg(settings.imf)) else { continue };
+        let Some(pkg) = i18n::find_im(name).and_then(|im| im.pkg(settings.imf)) else {
+            continue;
+        };
         match tokio::process::Command::new("rpm")
             .args(["-q", "--quiet", pkg])
             .status()
@@ -151,7 +170,10 @@ async fn with_installed_ims(
             Err(e) => tracing::warn!(?e, "cannot run rpm"),
         }
     }
-    (!ims.is_empty()).then(|| crate::settings::Settings { ims, ..settings.clone() })
+    (!ims.is_empty()).then(|| crate::settings::Settings {
+        ims,
+        ..settings.clone()
+    })
 }
 
 const FCITX5_LAUNCHER: &str = "/usr/share/applications/fcitx5-wayland-launcher.desktop";
@@ -215,14 +237,30 @@ fn remove_stale_fcitx5_config(home: &Home) -> HomeCmd {
     "#;
     let config = home.config();
     let config = config.to_string_lossy();
-    HomeCmd::new(["sh", "-c", SCRIPT, "sh", &config, FCITX5_PROFILE_MARKER, FCITX5_LAUNCHER])
+    HomeCmd::new([
+        "sh",
+        "-c",
+        SCRIPT,
+        "sh",
+        &config,
+        FCITX5_PROFILE_MARKER,
+        FCITX5_LAUNCHER,
+    ])
 }
 
 fn fcitx5_profile(
-    crate::settings::Settings { ims, kb_layout, kb_variant, .. }: &crate::settings::Settings,
+    crate::settings::Settings {
+        ims,
+        kb_layout,
+        kb_variant,
+        ..
+    }: &crate::settings::Settings,
 ) -> String {
     let default_group_name = "Default"; // FIXME: this should be configurable? (was t!("default"))
-    let var = kb_variant.as_ref().map(|variant| format!("-{variant}")).unwrap_or_default();
+    let var = kb_variant
+        .as_ref()
+        .map(|variant| format!("-{variant}"))
+        .unwrap_or_default();
     let mut buf = format!(
         "\
             {FCITX5_PROFILE_MARKER}\n\
@@ -245,7 +283,10 @@ fn fcitx5_profile(
         .has_latin_fallback()
         .then_some("keyboard-us");
     // after the input methods, since fcitx5's Ctrl+Space toggles between the layout and the first
-    let refs = ims.iter().filter_map(|im| i18n::find_im(im)?.fcitx5_ref).chain(latin_fallback);
+    let refs = ims
+        .iter()
+        .filter_map(|im| i18n::find_im(im)?.fcitx5_ref)
+        .chain(latin_fallback);
     for (i, im) in refs.enumerate() {
         buf.push_str(&format!(
             "\
@@ -271,7 +312,10 @@ fn im_cmds(settings: &crate::settings::Settings, home: &Home, start: ImfStart) -
     let mut cmds = vec![remove_stale_fcitx5_config(home)];
     match settings.imf {
         i18n::I18nImf::IBus => {
-            cmds.extend(home.session(ibus_dconf_writes(settings)).map(HomeCmd::best_effort));
+            cmds.extend(
+                home.session(ibus_dconf_writes(settings))
+                    .map(HomeCmd::best_effort),
+            );
         }
         i18n::I18nImf::Fcitx5 if settings.ims.is_empty() => {}
         i18n::I18nImf::Fcitx5 => {
@@ -306,20 +350,42 @@ pub(in crate::steps) async fn apply_to_skel(
 const EMPTY_STRING_ARRAY_GVARIANT: &str = "@as []";
 
 fn has_ibus_engine(settings: &crate::settings::Settings) -> bool {
-    settings.ims.iter().any(|s| i18n::find_im(s).is_some_and(|im| im.ibus_ref.is_some()))
+    settings
+        .ims
+        .iter()
+        .any(|s| i18n::find_im(s).is_some_and(|im| im.ibus_ref.is_some()))
 }
 
 fn ibus_dconf_writes(
-    crate::settings::Settings { ims, kb_layout, kb_variant, .. }: &crate::settings::Settings,
+    crate::settings::Settings {
+        ims,
+        kb_layout,
+        kb_variant,
+        ..
+    }: &crate::settings::Settings,
 ) -> Vec<Vec<String>> {
-    let engines: Vec<_> = ims.iter().filter_map(|s| i18n::find_im(s)?.ibus_ref).collect();
+    let engines: Vec<_> = ims
+        .iter()
+        .filter_map(|s| i18n::find_im(s)?.ibus_ref)
+        .collect();
     let order = if engines.is_empty() {
         EMPTY_STRING_ARRAY_GVARIANT.to_owned()
     } else {
-        format!("[{}]", engines.iter().map(|r| format!("'{r}'")).collect::<Vec<_>>().join(", "))
+        format!(
+            "[{}]",
+            engines
+                .iter()
+                .map(|r| format!("'{r}'"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     };
 
-    let layout = if kb_layout.is_empty() { "us" } else { kb_layout };
+    let layout = if kb_layout.is_empty() {
+        "us"
+    } else {
+        kb_layout
+    };
     let sources = i18n::XkbKeymap::new(layout, kb_variant.as_deref())
         .gnome_sources()
         .into_iter()
@@ -335,11 +401,17 @@ fn ibus_dconf_writes(
             .collect()
     };
     vec![
-        write("/desktop/ibus/general/use-system-keyboard-layout", "true".to_owned()),
+        write(
+            "/desktop/ibus/general/use-system-keyboard-layout",
+            "true".to_owned(),
+        ),
         write("/desktop/ibus/general/engines-order", order.clone()),
         write("/desktop/ibus/general/preload-engines", order),
         // GNOME and Budgie ignore `preload-engines` and drive IBus from `input-sources`
-        write("/org/gnome/desktop/input-sources/sources", format!("[{sources}]")),
+        write(
+            "/org/gnome/desktop/input-sources/sources",
+            format!("[{sources}]"),
+        ),
     ]
 }
 
@@ -374,7 +446,10 @@ mod tests {
             nointernet: true,
             ..Default::default()
         };
-        let retry = crate::settings::Settings { ims: vec!["Mozc".into()], ..first.clone() };
+        let retry = crate::settings::Settings {
+            ims: vec!["Mozc".into()],
+            ..first.clone()
+        };
         let first_profile = fcitx5_profile(&first);
         let retry_profile = fcitx5_profile(&retry);
         assert!(first_profile.contains("Name=pinyin\n"));
@@ -415,7 +490,10 @@ mod tests {
         assert!(profile.contains("[Groups/0/Items/1]\n# Name\nName=mozc\n"));
         assert!(profile.contains("[Groups/0/Items/2]\n# Name\nName=keyboard-us\n"));
         let script = ibus_dconf_writes(&settings).concat().join(" ");
-        assert!(script.contains("[('xkb', 'ru'), ('xkb', 'us'), ('ibus', "), "{script}");
+        assert!(
+            script.contains("[('xkb', 'ru'), ('xkb', 'us'), ('ibus', "),
+            "{script}"
+        );
     }
 
     #[test]
@@ -427,7 +505,10 @@ mod tests {
             ..Default::default()
         };
         assert!(im_cmds(&settings, &skel, ImfStart::XdgAutostart).is_empty());
-        let none = crate::settings::Settings { ims: vec![], ..settings };
+        let none = crate::settings::Settings {
+            ims: vec![],
+            ..settings
+        };
         assert_eq!(im_cmds(&none, &skel, ImfStart::XdgAutostart).len(), 2);
     }
 
@@ -441,16 +522,28 @@ mod tests {
         };
         let kwin_cmds = im_cmds(&settings, &skel, ImfStart::Kwinrc);
         assert_eq!(kwin_cmds.len(), 5);
-        assert_eq!(kwin_cmds[3..], skel.kconfig(&kwinrc_select_fcitx5()).collect::<Vec<_>>());
+        assert_eq!(
+            kwin_cmds[3..],
+            skel.kconfig(&kwinrc_select_fcitx5()).collect::<Vec<_>>()
+        );
         assert_eq!(im_cmds(&settings, &skel, ImfStart::XdgAutostart).len(), 4);
-        let none = crate::settings::Settings { ims: vec![], ..settings };
-        assert_eq!(im_cmds(&none, &skel, ImfStart::Kwinrc), [remove_stale_fcitx5_config(&skel)]);
+        let none = crate::settings::Settings {
+            ims: vec![],
+            ..settings
+        };
+        assert_eq!(
+            im_cmds(&none, &skel, ImfStart::Kwinrc),
+            [remove_stale_fcitx5_config(&skel)]
+        );
     }
 
     #[tokio::test]
     async fn niri_and_noctalia_write_the_same_profile_and_autostart() {
         for gui_env in ["niri", "noctalia", "unknown"] {
-            let cfg = crate::cfg::Config { gui_env: Some(gui_env.into()), ..Default::default() };
+            let cfg = crate::cfg::Config {
+                gui_env: Some(gui_env.into()),
+                ..Default::default()
+            };
             let dir = tempfile::tempdir().unwrap();
             let skel = Home::Skel(dir.path().to_path_buf());
             let settings = crate::settings::Settings {
@@ -458,7 +551,11 @@ mod tests {
                 ims: vec!["Mozc".into()],
                 ..Default::default()
             };
-            assert!(apply(&settings, &skel, cfg.imf_config().start(cfg.desktop())).await.unwrap());
+            assert!(
+                apply(&settings, &skel, cfg.imf_config().start(cfg.desktop()))
+                    .await
+                    .unwrap()
+            );
             assert_eq!(
                 std::fs::read_to_string(dir.path().join(FCITX5_PROFILE)).unwrap(),
                 fcitx5_profile(&settings)
@@ -472,8 +569,13 @@ mod tests {
                 fcitx5_environment(ImfStart::XdgAutostart)
             );
 
-            let none = crate::settings::Settings { ims: vec![], ..settings };
-            apply(&none, &skel, cfg.imf_config().start(cfg.desktop())).await.unwrap();
+            let none = crate::settings::Settings {
+                ims: vec![],
+                ..settings
+            };
+            apply(&none, &skel, cfg.imf_config().start(cfg.desktop()))
+                .await
+                .unwrap();
             assert!(!dir.path().join(FCITX5_PROFILE).exists());
             assert!(!dir.path().join(FCITX5_AUTOSTART).exists());
             assert!(!dir.path().join(FCITX5_ENVIRONMENT).exists());
@@ -491,7 +593,9 @@ mod tests {
         ])
         .await
         .unwrap();
-        skel.run(vec![remove_stale_fcitx5_config(&skel)]).await.unwrap();
+        skel.run(vec![remove_stale_fcitx5_config(&skel)])
+            .await
+            .unwrap();
         assert_eq!(
             std::fs::read_to_string(dir.path().join(FCITX5_PROFILE)).unwrap(),
             "user profile\n"
@@ -507,11 +611,16 @@ mod tests {
         skel.run(vec![
             skel.remove_file(FCITX5_PROFILE),
             skel.write_file(FCITX5_AUTOSTART, fcitx5_autostart()),
-            skel.write_file(FCITX5_ENVIRONMENT, fcitx5_environment(ImfStart::XdgAutostart)),
+            skel.write_file(
+                FCITX5_ENVIRONMENT,
+                fcitx5_environment(ImfStart::XdgAutostart),
+            ),
         ])
         .await
         .unwrap();
-        skel.run(vec![remove_stale_fcitx5_config(&skel)]).await.unwrap();
+        skel.run(vec![remove_stale_fcitx5_config(&skel)])
+            .await
+            .unwrap();
         assert!(!dir.path().join(FCITX5_AUTOSTART).exists());
         assert!(!dir.path().join(FCITX5_ENVIRONMENT).exists());
     }
@@ -531,7 +640,10 @@ mod tests {
         .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let skel = Home::Skel(dir.path().to_path_buf());
-        let settings = crate::settings::Settings { ims: vec!["Mozc".into()], ..Default::default() };
+        let settings = crate::settings::Settings {
+            ims: vec!["Mozc".into()],
+            ..Default::default()
+        };
         assert!(apply_to_skel(&settings, &cfg, &skel).await.unwrap());
         assert!(dir.path().join(FCITX5_AUTOSTART).exists());
         assert!(dir.path().join(FCITX5_ENVIRONMENT).exists());
@@ -540,12 +652,21 @@ mod tests {
 
     #[tokio::test]
     async fn imf_object_owns_its_startup_options() {
-        let cfg = crate::cfg::Config { gui_env: Some("plasma".into()), ..Default::default() };
+        let cfg = crate::cfg::Config {
+            gui_env: Some("plasma".into()),
+            ..Default::default()
+        };
         assert_eq!(cfg.imf_config().start(cfg.desktop()), ImfStart::Kwinrc);
-        let imf = Imf { start: Some(ImfStart::XdgAutostart), ..Default::default() };
+        let imf = Imf {
+            start: Some(ImfStart::XdgAutostart),
+            ..Default::default()
+        };
         let dir = tempfile::tempdir().unwrap();
         let skel = Home::Skel(dir.path().to_path_buf());
-        let settings = crate::settings::Settings { ims: vec!["Mozc".into()], ..Default::default() };
+        let settings = crate::settings::Settings {
+            ims: vec!["Mozc".into()],
+            ..Default::default()
+        };
         assert!(imf.apply_to_skel(&settings, &cfg, &skel).await.unwrap());
         assert!(dir.path().join(FCITX5_AUTOSTART).exists());
         assert!(!dir.path().join(".config/kwinrc").exists());
@@ -565,30 +686,46 @@ mod tests {
             cmds,
             [
                 remove_stale_fcitx5_config(&skel),
-                skel.session(ibus_dconf_writes(&settings)).unwrap().best_effort(),
+                skel.session(ibus_dconf_writes(&settings))
+                    .unwrap()
+                    .best_effort(),
             ]
         );
     }
 
     #[test]
     fn kwinrc_warns_only_for_explicit_non_plasma_configuration() {
-        let imf = Imf { start: Some(ImfStart::Kwinrc), ..Default::default() };
+        let imf = Imf {
+            start: Some(ImfStart::Kwinrc),
+            ..Default::default()
+        };
         for gui_env in [Some("niri"), Some("atomic-gnome")] {
-            let cfg =
-                crate::cfg::Config { gui_env: gui_env.map(str::to_owned), ..Default::default() };
-            assert!(imf.configuration_warning(&cfg).unwrap().contains("xdg_autostart"));
+            let cfg = crate::cfg::Config {
+                gui_env: gui_env.map(str::to_owned),
+                ..Default::default()
+            };
+            assert!(
+                imf.configuration_warning(&cfg)
+                    .unwrap()
+                    .contains("xdg_autostart")
+            );
             assert!(Imf::default().configuration_warning(&cfg).is_none());
             let cfg = crate::cfg::Config {
                 steps: vec![
-                    crate::steps::ApplySystemSettings { apply_system_settings: vec![imf.into()] }
-                        .into(),
+                    crate::steps::ApplySystemSettings {
+                        apply_system_settings: vec![imf.into()],
+                    }
+                    .into(),
                 ],
                 ..cfg
             };
             assert_eq!(cfg.warnings().len(), 1);
         }
         for gui_env in ["plasma", "atomic-plasma", "PLASMA"] {
-            let cfg = crate::cfg::Config { gui_env: Some(gui_env.into()), ..Default::default() };
+            let cfg = crate::cfg::Config {
+                gui_env: Some(gui_env.into()),
+                ..Default::default()
+            };
             assert!(imf.configuration_warning(&cfg).is_none());
         }
     }
@@ -607,7 +744,10 @@ mod tests {
         );
         assert!(!environment.contains("export "));
         assert_eq!(
-            fcitx5_environment(ImfStart::Kwinrc).lines().skip(1).collect::<Vec<_>>(),
+            fcitx5_environment(ImfStart::Kwinrc)
+                .lines()
+                .skip(1)
+                .collect::<Vec<_>>(),
             ["XMODIFIERS=@im=fcitx"]
         );
     }

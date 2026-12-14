@@ -161,14 +161,24 @@ mod tests {
         let mut settings = crate::settings::Settings::default();
         let module: SystemSetting = Locale::default().into();
         module.pre(&mut settings, &cfg).await.unwrap();
-        module.run(&settings, &cfg, &|_| panic!("skipped locale sent a message")).await.unwrap();
+        module
+            .run(&settings, &cfg, &|_| {
+                panic!("skipped locale sent a message")
+            })
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
     async fn homed_theme_and_input_methods_are_left_to_the_skeleton() {
         let mut cfg = crate::cfg::Config::default();
-        cfg.steps
-            .push(crate::steps::UserAdd { systemd_homed: Some(true), ..Default::default() }.into());
+        cfg.steps.push(
+            crate::steps::UserAdd {
+                systemd_homed: Some(true),
+                ..Default::default()
+            }
+            .into(),
+        );
         let settings = crate::settings::Settings {
             dark_mode: Some(true),
             ims: vec!["Pinyin".into()],
@@ -184,6 +194,8 @@ mod tests {
         let settings = crate::settings::Settings::default();
         assert!(settings.locale.is_empty());
         assert!(!settings.kb_picked);
-        locale::run(&settings, &|_| panic!("skipped language emitted a message")).await.unwrap();
+        locale::run(&settings, &|_| panic!("skipped language emitted a message"))
+            .await
+            .unwrap();
     }
 }

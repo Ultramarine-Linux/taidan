@@ -55,7 +55,12 @@ fn queue_update() {
     };
     crate::ui::on_ui(ui, |app| {
         UPDATE_QUEUED.store(false, Ordering::SeqCst);
-        let text = LINES.lock().iter().map(String::as_str).collect::<Vec<_>>().join("\n");
+        let text = LINES
+            .lock()
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join("\n");
         app.global::<Install<'_>>().set_log(text.into());
     });
 }
@@ -69,13 +74,20 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
         }
         let mut fields = Fields::default();
         event.record(&mut fields);
-        push(&format!("{}: {}{}", event.metadata().level(), fields.message, fields.rest));
+        push(&format!(
+            "{}: {}{}",
+            event.metadata().level(),
+            fields.message,
+            fields.rest
+        ));
     }
 }
 
 fn is_shown(metadata: &tracing::Metadata<'_>) -> bool {
     *metadata.level() <= tracing::Level::DEBUG
-        && ["libtaidan", "taidan::install"].iter().any(|t| metadata.target().starts_with(t))
+        && ["libtaidan", "taidan::install"]
+            .iter()
+            .any(|t| metadata.target().starts_with(t))
 }
 
 #[derive(Default)]
@@ -114,6 +126,9 @@ mod tests {
         let lines = LINES.lock();
         assert_eq!(lines.len(), MAX_LINES);
         assert_eq!(lines.front().map(String::as_str), Some("line 1"));
-        assert_eq!(lines.back().map(String::as_str), Some(format!("line {MAX_LINES}").as_str()));
+        assert_eq!(
+            lines.back().map(String::as_str),
+            Some(format!("line {MAX_LINES}").as_str())
+        );
     }
 }

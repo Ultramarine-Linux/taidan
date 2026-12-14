@@ -100,13 +100,19 @@ impl Desktop {
     #[must_use]
     pub const fn themes(self, dark: bool) -> Option<Themes> {
         Some(match self {
-            Self::Gnome => {
-                Themes { gtk: if dark { "Adwaita-dark" } else { "Adwaita" }, icons: None, wm: None }
-            }
+            Self::Gnome => Themes {
+                gtk: if dark { "Adwaita-dark" } else { "Adwaita" },
+                icons: None,
+                wm: None,
+            },
             // budgie and xfce panels stay dark in either mode, so light mode keeps the icon themes
             // with light panel icons
             Self::Budgie => Themes {
-                gtk: if dark { "Fluent-round-Dark" } else { "Fluent-round-Light" },
+                gtk: if dark {
+                    "Fluent-round-Dark"
+                } else {
+                    "Fluent-round-Light"
+                },
                 icons: Some(if dark { "Fluent-dark" } else { "Fluent" }),
                 wm: None,
             },
@@ -164,9 +170,15 @@ mod tests {
     fn themes_per_gui_env() {
         let themes = |gui_env, dark| Desktop::from_gui_env(gui_env).themes(dark);
         let budgie = themes("budgie", true).unwrap();
-        assert_eq!((budgie.gtk, budgie.icons), ("Fluent-round-Dark", Some("Fluent-dark")));
+        assert_eq!(
+            (budgie.gtk, budgie.icons),
+            ("Fluent-round-Dark", Some("Fluent-dark"))
+        );
         let budgie = themes("budgie", false).unwrap();
-        assert_eq!((budgie.gtk, budgie.icons), ("Fluent-round-Light", Some("Fluent")));
+        assert_eq!(
+            (budgie.gtk, budgie.icons),
+            ("Fluent-round-Light", Some("Fluent"))
+        );
         let xfce = themes("xfce", false).unwrap();
         assert_eq!(
             (xfce.gtk, xfce.icons, xfce.wm),

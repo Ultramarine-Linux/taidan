@@ -41,8 +41,11 @@ fn parse_angle(s: &str, deg_digits: usize) -> Option<f64> {
     let part = |range: std::ops::Range<usize>| digits.get(range)?.parse::<f64>().ok();
     let deg = part(0..deg_digits)?;
     let min = part(deg_digits..deg_digits + 2)?;
-    let sec =
-        if digits.len() > deg_digits + 2 { part(deg_digits + 2..deg_digits + 4)? } else { 0. };
+    let sec = if digits.len() > deg_digits + 2 {
+        part(deg_digits + 2..deg_digits + 4)?
+    } else {
+        0.
+    };
     Some(sign * (deg + min / 60. + sec / 3600.))
 }
 
@@ -60,7 +63,13 @@ fn parse_tab(tab: &str) -> Vec<Zone> {
             let countries = cols.next()?.split(',').map(str::to_owned).collect();
             let (lat, lon) = parse_iso6709_coords(cols.next()?)?;
             let id = cols.next()?.to_owned();
-            Some(Zone { id, countries, lat, lon, from_zone1970: true })
+            Some(Zone {
+                id,
+                countries,
+                lat,
+                lon,
+                from_zone1970: true,
+            })
         })
         .collect()
 }
@@ -74,7 +83,10 @@ fn merge_tabs(mut zones: Vec<Zone>, country_tab_zones: Vec<Zone>) -> Vec<Zone> {
                 }
             }
         } else {
-            zones.push(Zone { from_zone1970: false, ..zone });
+            zones.push(Zone {
+                from_zone1970: false,
+                ..zone
+            });
         }
     }
     zones
@@ -95,14 +107,20 @@ fn city(id: &str) -> String {
 }
 
 fn offset_text(id: &str) -> String {
-    let Ok(tz) = jiff::tz::TimeZone::get(id) else { return UTC.to_owned() };
+    let Ok(tz) = jiff::tz::TimeZone::get(id) else {
+        return UTC.to_owned();
+    };
     let secs = tz.to_offset(jiff::Timestamp::now()).seconds();
     if secs == 0 {
         return UTC.to_owned();
     }
     let sign = if secs < 0 { '−' } else { '+' };
     let (h, m) = (secs.abs() / 3600, secs.abs() % 3600 / 60);
-    if m == 0 { format!("UTC{sign}{h}") } else { format!("UTC{sign}{h}:{m:02}") }
+    if m == 0 {
+        format!("UTC{sign}{h}")
+    } else {
+        format!("UTC{sign}{h}:{m:02}")
+    }
 }
 
 fn icu_locale(locale: &str) -> icu::locale::Locale {
@@ -111,7 +129,9 @@ fn icu_locale(locale: &str) -> icu::locale::Locale {
 
 fn local_time(id: &str, locale: &str) -> String {
     use icu::datetime::{NoCalendarFormatter, fieldsets::T};
-    let Ok(tz) = jiff::tz::TimeZone::get(id) else { return String::new() };
+    let Ok(tz) = jiff::tz::TimeZone::get(id) else {
+        return String::new();
+    };
     let now = jiff::Timestamp::now().to_zoned(tz).time();
     let fmt = NoCalendarFormatter::try_new((&icu_locale(locale)).into(), T::hm()).ok();
     let time =
@@ -136,12 +156,20 @@ impl Regions {
 
     fn name(&self, code: &str) -> String {
         let region = icu::locale::subtags::Region::try_from_str(code).ok();
-        self.0.as_ref().zip(region).and_then(|(n, r)| n.of(r)).unwrap_or(code).to_owned()
+        self.0
+            .as_ref()
+            .zip(region)
+            .and_then(|(n, r)| n.of(r))
+            .unwrap_or(code)
+            .to_owned()
     }
 }
 
 fn map_spot(lat: f64, lon: f64) -> (f64, f64) {
-    ((lon + 180.) / 360., (MAP_NORTH - lat) / (MAP_NORTH - MAP_SOUTH))
+    (
+        (lon + 180.) / 360.,
+        (MAP_NORTH - lat) / (MAP_NORTH - MAP_SOUTH),
+    )
 }
 
 fn entry(zone: &Zone, regions: &Regions) -> TimeZone {
@@ -155,7 +183,10 @@ fn entry(zone: &Zone, regions: &Regions) -> TimeZone {
     TimeZone {
         id: zone.id.as_str().into(),
         city: city(&zone.id).into(),
-        region: zone.main_country().map_or_default(|c| regions.name(c)).into(),
+        region: zone
+            .main_country()
+            .map_or_default(|c| regions.name(c))
+            .into(),
         offset: offset_text(&zone.id).into(),
         x,
         y,
@@ -177,7 +208,9 @@ fn seasonal_offsets(id: &str) -> Option<(i32, i32)> {
     let tz = jiff::tz::TimeZone::get(id).ok()?;
     let year = jiff::Zoned::now().year();
     let at = |month| {
-        let date = jiff::civil::date(year, month, 15).to_zoned(tz.clone()).ok()?;
+        let date = jiff::civil::date(year, month, 15)
+            .to_zoned(tz.clone())
+            .ok()?;
         Some(date.offset().seconds())
     };
     Some((at(1)?, at(7)?))
@@ -227,10 +260,15 @@ fn system_zone(
     if matches!(current, "Etc/UTC" | "Etc/GMT" | UTC) {
         return None;
     }
-    if let Some(z) = [name, current].iter().find_map(|id| zones.iter().find(|z| z.id == *id)) {
+    if let Some(z) = [name, current]
+        .iter()
+        .find_map(|id| zones.iter().find(|z| z.id == *id))
+    {
         return Some(z.id.clone());
     }
-    let id = [current, name].into_iter().find(|id| jiff::tz::TimeZone::get(id).is_ok())?;
+    let id = [current, name]
+        .into_iter()
+        .find(|id| jiff::tz::TimeZone::get(id).is_ok())?;
     zones.push(Zone {
         id: id.to_owned(),
         countries: vec![],
@@ -251,7 +289,11 @@ fn suggest(zones: &[Zone], system: Option<&str>, locale: &str) -> Option<String>
     zones
         .iter()
         .find(|z| z.main_country().is_some_and(|c| c == region))
-        .or_else(|| zones.iter().find(|z| z.countries.iter().any(|c| c == region)))
+        .or_else(|| {
+            zones
+                .iter()
+                .find(|z| z.countries.iter().any(|c| c == region))
+        })
         .map(|z| z.id.clone())
 }
 
@@ -271,7 +313,10 @@ fn offset_matches(offset: &str, query: &str) -> bool {
 }
 
 fn search_text(tz: &TimeZone, zone: Option<&Zone>, regions: &Regions) -> String {
-    let countries = zone.into_iter().flat_map(|z| &z.countries).map(|c| regions.name(c));
+    let countries = zone
+        .into_iter()
+        .flat_map(|z| &z.countries)
+        .map(|c| regions.name(c));
     let text = [tz.city.to_string(), tz.id.to_string()]
         .into_iter()
         .chain(countries)
@@ -306,14 +351,21 @@ fn show_results(ui: &AppWindow, state: &State) {
             && (crate::l10n::fold_search(&e.city) == *query || e.id.to_lowercase() == *query)
     };
     results.sort_by(|a, b| {
-        is_exact_match(b).cmp(&is_exact_match(a)).then_with(|| a.city.cmp(&b.city))
+        is_exact_match(b)
+            .cmp(&is_exact_match(a))
+            .then_with(|| a.city.cmp(&b.city))
     });
-    ui.global::<Tz<'_>>().set_results(slint::ModelRc::new(slint::VecModel::from(results)));
+    ui.global::<Tz<'_>>()
+        .set_results(slint::ModelRc::new(slint::VecModel::from(results)));
 }
 
 fn select(ui: &AppWindow, id: &str) {
     let tz = ui.global::<Tz<'_>>();
-    let current = tz.get_all_zones().iter().find(|z| z.id == id).unwrap_or_else(utc_entry);
+    let current = tz
+        .get_all_zones()
+        .iter()
+        .find(|z| z.id == id)
+        .unwrap_or_else(utc_entry);
     tz.set_current_time(local_time(&current.id, &locale(ui)).into());
     tz.set_current(current);
 }
@@ -321,9 +373,17 @@ fn select(ui: &AppWindow, id: &str) {
 fn refresh(ui: &AppWindow, state: &mut State) {
     let lang = locale(ui);
     let regions = Regions::new(&lang);
-    let entries = state.zones.iter().map(|z| entry(z, &regions)).collect::<Vec<_>>();
+    let entries = state
+        .zones
+        .iter()
+        .map(|z| entry(z, &regions))
+        .collect::<Vec<_>>();
     let tz = ui.global::<Tz<'_>>();
-    let dots = state.on_map.iter().map(|z| entry(z, &regions)).collect::<Vec<_>>();
+    let dots = state
+        .on_map
+        .iter()
+        .map(|z| entry(z, &regions))
+        .collect::<Vec<_>>();
     tz.set_zones(slint::ModelRc::new(slint::VecModel::from(dots)));
     tz.set_all_zones(slint::ModelRc::new(slint::VecModel::from(entries.clone())));
     state.entries = (entries.into_iter().zip(state.zones.iter().map(Some)))
@@ -356,12 +416,22 @@ fn read(path: &str) -> String {
 }
 
 pub fn initialize_ui(ui: &slint::Weak<AppWindow>, tz: &Tz<'_>) {
-    let mut zones = merge_tabs(parse_tab(&read(ZONE1970_TAB)), parse_tab(&read(COUNTRY_TAB)));
+    let mut zones = merge_tabs(
+        parse_tab(&read(ZONE1970_TAB)),
+        parse_tab(&read(COUNTRY_TAB)),
+    );
     let on_map = one_zone_per_country_and_clocks(&zones);
     let links = parse_zi_links(&read(TZDATA_ZI));
     let system_tz = jiff::tz::TimeZone::system();
-    let system = system_tz.iana_name().and_then(|name| system_zone(&mut zones, &links, name));
-    tracing::debug!(all = zones.len(), on_map = on_map.len(), ?system, "Loaded time zones");
+    let system = system_tz
+        .iana_name()
+        .and_then(|name| system_zone(&mut zones, &links, name));
+    tracing::debug!(
+        all = zones.len(),
+        on_map = on_map.len(),
+        ?system,
+        "Loaded time zones"
+    );
     let state = Rc::new(RefCell::new(State {
         zones,
         on_map,
@@ -419,8 +489,11 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, tz: &Tz<'_>) {
             let Some(ui) = ui.upgrade() else { return };
             let id = ui.global::<Tz<'_>>().get_current().id;
             let keep_system_zone = !state.borrow().user_picked && id == UTC;
-            crate::SETTINGS.write().timezone =
-                if keep_system_zone { String::new() } else { id.into() };
+            crate::SETTINGS.write().timezone = if keep_system_zone {
+                String::new()
+            } else {
+                id.into()
+            };
         }
     });
     tick_clock(ui.clone());
@@ -430,7 +503,9 @@ const MINUTE_MS: i64 = 60_000;
 const MINUTE_TURN_MARGIN_MS: i64 = 50;
 
 fn tick_clock(ui: slint::Weak<AppWindow>) {
-    let into_minute = jiff::Timestamp::now().as_millisecond().rem_euclid(MINUTE_MS);
+    let into_minute = jiff::Timestamp::now()
+        .as_millisecond()
+        .rem_euclid(MINUTE_MS);
     let wait = (MINUTE_MS + MINUTE_TURN_MARGIN_MS - into_minute).unsigned_abs();
     slint::Timer::single_shot(std::time::Duration::from_millis(wait), move || {
         let Some(app) = ui.upgrade() else { return };
@@ -548,11 +623,18 @@ mod tests {
         let zones = parse_tab(
             "US\t+404251-0740023\tAmerica/New_York\nUS\t+415100-0873900\tAmerica/Chicago\nUS\t+394606-0860929\tAmerica/Indiana/Indianapolis\nUS\t+411745-0863730\tAmerica/Indiana/Knox\nUS\t+332654-1120424\tAmerica/Phoenix\nUS\t+394421-1045903\tAmerica/Denver\n",
         );
-        let ids =
-            one_zone_per_country_and_clocks(&zones).into_iter().map(|z| z.id).collect::<Vec<_>>();
+        let ids = one_zone_per_country_and_clocks(&zones)
+            .into_iter()
+            .map(|z| z.id)
+            .collect::<Vec<_>>();
         assert_eq!(
             ids,
-            ["America/New_York", "America/Chicago", "America/Phoenix", "America/Denver"]
+            [
+                "America/New_York",
+                "America/Chicago",
+                "America/Phoenix",
+                "America/Denver"
+            ]
         );
         if let Ok(tab) = std::fs::read_to_string(ZONE1970_TAB) {
             let zones = parse_tab(&tab);
@@ -579,11 +661,23 @@ mod tests {
             ),
             parse_tab("NL\t+5222+00454\tEurope/Amsterdam\nBE\t+5050+00420\tEurope/Brussels\n"),
         );
-        assert_eq!(suggest(&zones, None, "de-DE").as_deref(), Some("Europe/Berlin"));
-        assert_eq!(suggest(&zones, None, "nl-NL").as_deref(), Some("Europe/Amsterdam"));
-        assert_eq!(suggest(&zones, None, "da-DK").as_deref(), Some("Europe/Berlin"));
+        assert_eq!(
+            suggest(&zones, None, "de-DE").as_deref(),
+            Some("Europe/Berlin")
+        );
+        assert_eq!(
+            suggest(&zones, None, "nl-NL").as_deref(),
+            Some("Europe/Amsterdam")
+        );
+        assert_eq!(
+            suggest(&zones, None, "da-DK").as_deref(),
+            Some("Europe/Berlin")
+        );
         assert_eq!(suggest(&zones, None, "fr"), None);
-        assert_eq!(suggest(&zones, Some("Asia/Tokyo"), "de-DE").as_deref(), Some("Asia/Tokyo"));
+        assert_eq!(
+            suggest(&zones, Some("Asia/Tokyo"), "de-DE").as_deref(),
+            Some("Asia/Tokyo")
+        );
     }
 
     #[test]
@@ -595,12 +689,18 @@ mod tests {
             ),
         );
         let ids = zones.iter().map(|z| z.id.as_str()).collect::<Vec<_>>();
-        assert_eq!(ids, ["Europe/Brussels", "Europe/Amsterdam", "Europe/Luxembourg"]);
+        assert_eq!(
+            ids,
+            ["Europe/Brussels", "Europe/Amsterdam", "Europe/Luxembourg"]
+        );
         assert_eq!(zones[0].countries, ["BE", "LU", "NL"]);
         let regions = Regions::new("en-US");
         let brussels = entry(&zones[0], &regions);
         let text = search_text(&brussels, Some(&zones[0]), &regions);
-        assert!(text.contains("luxembourg") && text.contains("netherlands"), "{text}");
+        assert!(
+            text.contains("luxembourg") && text.contains("netherlands"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -634,7 +734,10 @@ mod tests {
         assert_eq!(system_zone(&mut zones, &links, "UTC"), None);
         assert_eq!(system_zone(&mut zones, &links, "Not/AZone"), None);
         assert_eq!(zones.len(), 1);
-        assert_eq!(system_zone(&mut zones, &links, "Etc/GMT-3").as_deref(), Some("Etc/GMT-3"));
+        assert_eq!(
+            system_zone(&mut zones, &links, "Etc/GMT-3").as_deref(),
+            Some("Etc/GMT-3")
+        );
         assert_eq!(zones.len(), 2);
         assert!(entry(&zones[1], &Regions::new("en-US")).x < 0.);
     }
@@ -642,11 +745,22 @@ mod tests {
     #[test]
     fn real_tables_find_every_country_zone() {
         let Some(zones) = real_zones() else { return };
-        for id in ["Europe/Amsterdam", "Europe/Oslo", "Europe/Stockholm", "Europe/Copenhagen"] {
+        for id in [
+            "Europe/Amsterdam",
+            "Europe/Oslo",
+            "Europe/Stockholm",
+            "Europe/Copenhagen",
+        ] {
             assert!(zones.iter().any(|z| z.id == id), "{id} missing");
         }
-        assert_eq!(suggest(&zones, None, "nl-NL").as_deref(), Some("Europe/Amsterdam"));
-        assert_eq!(suggest(&zones, None, "nb-NO").as_deref(), Some("Europe/Oslo"));
+        assert_eq!(
+            suggest(&zones, None, "nl-NL").as_deref(),
+            Some("Europe/Amsterdam")
+        );
+        assert_eq!(
+            suggest(&zones, None, "nb-NO").as_deref(),
+            Some("Europe/Oslo")
+        );
         if let Ok(zi) = std::fs::read_to_string(TZDATA_ZI) {
             let mut zones = zones;
             let links = parse_zi_links(&zi);

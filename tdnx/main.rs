@@ -23,7 +23,9 @@ fn init_logging() {
 async fn main() {
     init_logging();
 
-    let settings_file = std::env::args().nth(1).expect("usage: tdnx <settings.json>");
+    let settings_file = std::env::args()
+        .nth(1)
+        .expect("usage: tdnx <settings.json>");
     let settings_content = fs::read_to_string(settings_file).expect("cannot read settings file");
     let mut settings: libtaidan::settings::Settings =
         serde_json::from_str(&settings_content).expect("cannot parse settings json");
@@ -32,7 +34,9 @@ async fn main() {
         libtaidan::cfg::Config::default()
     });
     cfg.read_os_release();
-    libtaidan::start_install(&mut settings, &cfg, &|_| {}).await.expect("taidan install failed");
+    libtaidan::start_install(&mut settings, &cfg, &|_| {})
+        .await
+        .expect("taidan install failed");
 }
 
 #[cfg(feature = "server-oobe")]
@@ -56,7 +60,10 @@ fn main() {
 
 #[cfg(feature = "server-oobe")]
 fn reject(error: &str) -> ! {
-    println!("{{\"ok\":false,\"error\":{}}}", serde_json::Value::from(error));
+    println!(
+        "{{\"ok\":false,\"error\":{}}}",
+        serde_json::Value::from(error)
+    );
     std::process::exit(2);
 }
 

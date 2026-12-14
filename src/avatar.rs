@@ -27,7 +27,11 @@ fn to_round_buffer(img: &image::RgbImage) -> Buffer {
     for ((x, y, px), out) in img.enumerate_pixels().zip(buf.make_mut_slice()) {
         #[expect(clippy::cast_precision_loss, reason = "image sizes are small")]
         let dist = (x as f32 + 0.5 - r).hypot(y as f32 + 0.5 - r);
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped"
+        )]
         let alpha = ((r - dist + 0.5).clamp(0.0, 1.0) * 255.0) as u8;
         *out = slint::Rgba8Pixel::new(px[0], px[1], px[2], alpha);
     }
@@ -51,7 +55,9 @@ fn load_presets() -> Vec<(PathBuf, Buffer)> {
     else {
         return vec![];
     };
-    let mut paths = entries.filter_map(|e| e.ok().map(|e| e.path())).collect::<Vec<_>>();
+    let mut paths = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect::<Vec<_>>();
     paths.sort();
     paths
         .into_iter()
@@ -102,7 +108,8 @@ fn stream(
             let stopped = Arc::clone(stop);
             let sent = ui.upgrade_in_event_loop(move |ui| {
                 if !stopped.load(Ordering::Relaxed) {
-                    ui.global::<Camera<'_>>().set_frame(slint::Image::from_rgba8(preview));
+                    ui.global::<Camera<'_>>()
+                        .set_frame(slint::Image::from_rgba8(preview));
                 }
                 done.store(false, Ordering::Release);
             });
@@ -114,7 +121,10 @@ fn stream(
 }
 
 fn mirrored_preview(frame: &image::RgbImage) -> Buffer {
-    to_round_buffer(&image::imageops::flip_horizontal(&center_square_scaled(frame, PREVIEW_SIZE)))
+    to_round_buffer(&image::imageops::flip_horizontal(&center_square_scaled(
+        frame,
+        PREVIEW_SIZE,
+    )))
 }
 
 fn start(ui: &slint::Weak<AppWindow>) {
@@ -177,9 +187,12 @@ fn capture(ui: &slint::Weak<AppWindow>) {
         return;
     }
     let running = RUNNING.with_borrow(|r| {
-        r.as_ref().and_then(|r| Some((Arc::clone(&r.stop), r.latest_frame.lock().clone()?)))
+        r.as_ref()
+            .and_then(|r| Some((Arc::clone(&r.stop), r.latest_frame.lock().clone()?)))
     });
-    let Some((stopped, frame)) = running else { return };
+    let Some((stopped, frame)) = running else {
+        return;
+    };
     SAVING_PHOTO.set(true);
     spawn_then(
         ui.clone(),
@@ -229,7 +242,9 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, camera: &Camera<'_>) {
                 .collect::<slint::VecModel<_>>();
             let rows = picker_rows(slint::Model::row_count(&avatars))
                 .into_iter()
-                .map(|slots| AvatarRow { slots: slint::ModelRc::new(slint::VecModel::from(slots)) })
+                .map(|slots| AvatarRow {
+                    slots: slint::ModelRc::new(slint::VecModel::from(slots)),
+                })
                 .collect::<slint::VecModel<_>>();
             let account = ui.global::<Account<'_>>();
             account.set_avatars(slint::ModelRc::new(avatars));
@@ -254,7 +269,11 @@ fn picker_rows(presets: usize) -> Vec<Vec<i32>> {
         left -= taken;
     }
     let camera_row = above.len();
-    let sizes = above.into_iter().rev().chain([middle]).chain(below.into_iter().filter(|&n| n > 0));
+    let sizes = above
+        .into_iter()
+        .rev()
+        .chain([middle])
+        .chain(below.into_iter().filter(|&n| n > 0));
     let mut next = 0..;
     let mut rows: Vec<Vec<i32>> = sizes.map(|n| next.by_ref().take(n).collect()).collect();
     rows[camera_row].insert(middle / 2, CAMERA_SLOT);
@@ -274,7 +293,13 @@ mod tests {
         assert_eq!(picker_rows(5), [vec![0, 1], vec![2, -1, 3], vec![4]]);
         assert_eq!(
             picker_rows(12),
-            [vec![0, 1, 2], vec![3, 4], vec![5, -1, 6], vec![7, 8], vec![9, 10, 11]]
+            [
+                vec![0, 1, 2],
+                vec![3, 4],
+                vec![5, -1, 6],
+                vec![7, 8],
+                vec![9, 10, 11]
+            ]
         );
     }
 

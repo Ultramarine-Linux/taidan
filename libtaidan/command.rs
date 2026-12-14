@@ -63,7 +63,9 @@ pub fn report_spawn_error(program: &str, error: &io::Error) {
 /// Ordinary errors about missing input files are deliberately not classified this way.
 pub fn report_exit(program: &str, status: ExitStatus, output: &str) {
     if missing_command_exit(status.code(), output) {
-        report(format!("Command `{program}` could not be found or launched.\n\n{output}"));
+        report(format!(
+            "Command `{program}` could not be found or launched.\n\n{output}"
+        ));
     }
 }
 
@@ -85,7 +87,10 @@ mod tests {
 
     #[test]
     fn shell_and_helper_missing_commands_are_recognized() {
-        assert!(missing_command_exit(Some(127), "sh: missing-tool: command not found"));
+        assert!(missing_command_exit(
+            Some(127),
+            "sh: missing-tool: command not found"
+        ));
         assert!(missing_command_exit(
             Some(1),
             "taidan-helper: missing executable `useradd`: No such file or directory (os error 2)"
@@ -94,13 +99,19 @@ mod tests {
             Some(0),
             "taidan-helper: missing executable `gsettings`: No such file or directory"
         ));
-        assert!(missing_command_exit(Some(0), "sh: line 1: gsettings: command not found"));
+        assert!(missing_command_exit(
+            Some(0),
+            "sh: line 1: gsettings: command not found"
+        ));
         assert!(missing_command_exit(Some(0), "sh: 1: gsettings: not found"));
     }
 
     #[test]
     fn missing_input_files_and_other_failures_are_not_missing_commands() {
-        assert!(!missing_command_exit(Some(1), "cat: input: No such file or directory"));
+        assert!(!missing_command_exit(
+            Some(1),
+            "cat: input: No such file or directory"
+        ));
         assert!(!missing_command_exit(Some(126), "permission denied"));
         assert!(!missing_command_exit(Some(0), "command not found"));
         assert!(!missing_command_exit(None, ""));
@@ -117,9 +128,22 @@ mod tests {
         let error = std::process::Command::new(program).spawn().unwrap_err();
         report_spawn_error(program, &error);
         report_spawn_error(program, &error);
-        report_spawn_error("permission-test", &io::Error::from(io::ErrorKind::PermissionDenied));
+        report_spawn_error(
+            "permission-test",
+            &io::Error::from(io::ErrorKind::PermissionDenied),
+        );
         let received = received.lock().unwrap();
-        assert_eq!(received.iter().filter(|detail| detail.contains(program)).count(), 1);
-        assert!(!received.iter().any(|detail| detail.contains("permission-test")));
+        assert_eq!(
+            received
+                .iter()
+                .filter(|detail| detail.contains(program))
+                .count(),
+            1
+        );
+        assert!(
+            !received
+                .iter()
+                .any(|detail| detail.contains("permission-test"))
+        );
     }
 }

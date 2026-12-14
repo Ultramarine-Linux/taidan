@@ -12,12 +12,14 @@ pub struct UserAdd {
 impl UserAdd {
     #[must_use]
     pub fn continue_if_user_exists(&self, cfg: &crate::cfg::Config) -> bool {
-        self.continue_if_user_exists.unwrap_or(cfg.legacy_taidan0().continue_if_user_exists)
+        self.continue_if_user_exists
+            .unwrap_or(cfg.legacy_taidan0().continue_if_user_exists)
     }
 
     #[must_use]
     pub fn systemd_homed(&self, cfg: &crate::cfg::Config) -> bool {
-        self.systemd_homed.unwrap_or(cfg.legacy_taidan0().systemd_homed)
+        self.systemd_homed
+            .unwrap_or(cfg.legacy_taidan0().systemd_homed)
     }
 }
 
@@ -58,7 +60,10 @@ pub(super) async fn run(settings: &crate::settings::Settings, cfg: &crate::cfg::
     // `useradd -m` takes over an existing home, homectl refuses to
     let keep_home = !cfg.systemd_homed() && home_exists(&settings.username);
     if keep_home {
-        tracing::info!(user = settings.username, "home is already there, keeping it");
+        tracing::info!(
+            user = settings.username,
+            "home is already there, keeping it"
+        );
         if previous_uid(&settings.username).is_none() {
             return Err(Err::Message(format!(
                 "{} is already there and belongs to another user, or isn't a directory. \
@@ -80,15 +85,22 @@ pub(super) async fn run(settings: &crate::settings::Settings, cfg: &crate::cfg::
 }
 
 async fn set_avatar(settings: &crate::settings::Settings) -> Res<()> {
-    let Some(avatar) = &settings.avatar else { return Ok(()) };
+    let Some(avatar) = &settings.avatar else {
+        return Ok(());
+    };
     let image_read_as_taidan = tokio::fs::read(avatar).await.map_err(Err::Io)?;
-    let verb = crate::Verb::SetAvatar { user: settings.username.clone() };
+    let verb = crate::Verb::SetAvatar {
+        user: settings.username.clone(),
+    };
     super::root_with_stdin(verb, &image_read_as_taidan).await
 }
 
 fn hash_password(settings: &crate::settings::Settings) -> Res<String> {
     let crypt_setting = xcrypt::crypt_gensalt(None, 0, None)?;
-    Ok(xcrypt::crypt(settings.passwd.expose_secret(), &crypt_setting)?)
+    Ok(xcrypt::crypt(
+        settings.passwd.expose_secret(),
+        &crypt_setting,
+    )?)
 }
 
 async fn useradd(settings: &crate::settings::Settings) -> Res<()> {
@@ -99,7 +111,11 @@ async fn useradd(settings: &crate::settings::Settings) -> Res<()> {
     if let Some(uid) = uid {
         tracing::info!(uid, "giving the user the uid that owns its home");
     }
-    let verb = crate::Verb::UserAdd { user: user.to_owned(), fullname, uid };
+    let verb = crate::Verb::UserAdd {
+        user: user.to_owned(),
+        fullname,
+        uid,
+    };
     super::root_with_stdin(verb, format!("{password_hash}\n").as_bytes())
         .await
         .wrap_msg("cannot create the user")
@@ -108,13 +124,17 @@ async fn useradd(settings: &crate::settings::Settings) -> Res<()> {
 pub async fn unlock(settings: &crate::settings::Settings, cfg: &crate::cfg::Config) -> Res<()> {
     let user = settings.username.as_str();
     if !cfg.systemd_homed() {
-        return super::root(crate::Verb::UnlockUser { user: user.to_owned() })
-            .await
-            .wrap_msg("cannot unlock the user");
+        return super::root(crate::Verb::UnlockUser {
+            user: user.to_owned(),
+        })
+        .await
+        .wrap_msg("cannot unlock the user");
     }
     // homectl needs the password to update an inactive home
     super::root_with_stdin(
-        crate::Verb::HomedUnlock { user: user.to_owned() },
+        crate::Verb::HomedUnlock {
+            user: user.to_owned(),
+        },
         format!("{}\n", settings.passwd.expose_secret()).as_bytes(),
     )
     .await
@@ -130,7 +150,11 @@ async fn homed(settings: &crate::settings::Settings, cfg: &crate::cfg::Config) -
         "locked": true,
     });
     let skel = stage_skel(settings, cfg).await;
-    let verb = crate::Verb::HomedCreate { user: user.to_owned(), fullname, skel };
+    let verb = crate::Verb::HomedCreate {
+        user: user.to_owned(),
+        fullname,
+        skel,
+    };
     super::root_with_stdin(verb, identity.to_string().as_bytes())
         .await
         .wrap_msg("cannot create the user with homectl")
@@ -140,7 +164,8 @@ fn home_path(user: &str) -> std::path::PathBuf {
     let base = std::fs::read_to_string("/etc/default/useradd")
         .ok()
         .and_then(|s| {
-            s.lines().find_map(|l| l.trim().strip_prefix("HOME=").map(|h| h.trim().to_owned()))
+            s.lines()
+                .find_map(|l| l.trim().strip_prefix("HOME=").map(|h| h.trim().to_owned()))
         })
         .filter(|h| h.starts_with('/'))
         .unwrap_or_else(|| "/home".to_owned());
@@ -149,7 +174,10 @@ fn home_path(user: &str) -> std::path::PathBuf {
 
 pub(crate) fn previous_uid(user: &str) -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
-    let meta = home_path(user).symlink_metadata().ok().filter(std::fs::Metadata::is_dir)?;
+    let meta = home_path(user)
+        .symlink_metadata()
+        .ok()
+        .filter(std::fs::Metadata::is_dir)?;
     let uid = meta.uid();
     (crate::passwd::REGULAR_UIDS.contains(&uid)
         && crate::passwd::removable(user, uid)
@@ -162,14 +190,21 @@ fn home_exists(user: &str) -> bool {
         Ok(_) => true,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
         Err(e) => {
-            tracing::warn!(?e, "cannot tell whether the home is already there, keeping it");
+            tracing::warn!(
+                ?e,
+                "cannot tell whether the home is already there, keeping it"
+            );
             true
         }
     }
 }
 
 async fn remove_previous() -> Res<()> {
-    let Some(crate::passwd::Record { user: prev, keep_home }) = crate::passwd::record() else {
+    let Some(crate::passwd::Record {
+        user: prev,
+        keep_home,
+    }) = crate::passwd::record()
+    else {
         return Ok(());
     };
     let logins = crate::passwd::login_state(&prev);
@@ -179,7 +214,10 @@ async fn remove_previous() -> Res<()> {
     match uzers::get_user_by_name(&prev) {
         None => tracing::info!(prev, "user from an earlier attempt is already gone"),
         Some(_) if logged_in => {
-            tracing::warn!(prev, "user from an earlier attempt has logged in, keeping it");
+            tracing::warn!(
+                prev,
+                "user from an earlier attempt has logged in, keeping it"
+            );
         }
         // homectl can't remove a user and keep its home
         Some(u) if login_unknown && crate::passwd::HOMED_UIDS.contains(&u.uid()) => {
@@ -199,9 +237,12 @@ async fn remove_previous() -> Res<()> {
             if keep_home && !crate::passwd::HOMED_UIDS.contains(&u.uid()) {
                 tracing::info!(prev, "its home may be in use, keeping it");
             }
-            super::root(crate::Verb::RemoveUser { user: prev.clone(), keep_home })
-                .await
-                .wrap_msg("cannot remove the user from an earlier attempt")?;
+            super::root(crate::Verb::RemoveUser {
+                user: prev.clone(),
+                keep_home,
+            })
+            .await
+            .wrap_msg("cannot remove the user from an earlier attempt")?;
         }
     }
     crate::passwd::clear_record().await

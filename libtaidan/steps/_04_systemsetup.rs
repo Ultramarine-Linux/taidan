@@ -17,7 +17,8 @@ impl SystemSetup {
 
     #[must_use]
     pub fn persist_no_internet_btn(&self, cfg: &crate::cfg::Config) -> bool {
-        self.persist_no_internet_btn.unwrap_or(cfg.legacy_taidan0().persist_no_internet_btn)
+        self.persist_no_internet_btn
+            .unwrap_or(cfg.legacy_taidan0().persist_no_internet_btn)
     }
 }
 
@@ -71,8 +72,10 @@ pub(super) async fn run(
     }
     if !cfg.systemd_homed() && video_group_exists().await {
         tracing::info!("Adding the user to the video group");
-        if let Err(e) =
-            crate::root(crate::Verb::AddToVideo { user: settings.username.clone() }).await
+        if let Err(e) = crate::root(crate::Verb::AddToVideo {
+            user: settings.username.clone(),
+        })
+        .await
         {
             tracing::warn!(?e, "cannot add the user to the video group");
         }
@@ -177,13 +180,17 @@ fn langpack_candidates(locale: &str) -> Vec<String> {
         names.push(lang);
     }
     let (glibc, per_name) = LANGPACK_PREFIXES.split_last().expect("langpack prefixes");
-    let per_name =
-        per_name.iter().flat_map(|prefix| names.iter().map(move |n| prefix.to_string() + n));
+    let per_name = per_name
+        .iter()
+        .flat_map(|prefix| names.iter().map(move |n| prefix.to_string() + n));
     per_name.chain([format!("{glibc}{lang}")]).collect()
 }
 
 async fn packages_in_repos(pkgs: &[String]) -> Res<Vec<String>> {
-    let out = crate::root_output(crate::Verb::RepoQuery { pkgs: pkgs.to_vec() }).await?;
+    let out = crate::root_output(crate::Verb::RepoQuery {
+        pkgs: pkgs.to_vec(),
+    })
+    .await?;
     Ok(out.lines().map(str::to_owned).collect())
 }
 
@@ -205,7 +212,11 @@ mod tests {
         );
         assert_eq!(
             langpack_candidates("eo.UTF-8"),
-            ["ultramarine-langpacks-eo", "langpacks-eo", "glibc-langpack-eo"]
+            [
+                "ultramarine-langpacks-eo",
+                "langpacks-eo",
+                "glibc-langpack-eo"
+            ]
         );
         assert!(langpack_candidates("C.UTF-8").is_empty());
         assert!(langpack_candidates("").is_empty());

@@ -13,7 +13,10 @@ pub struct ChildSlot<Tag = ()> {
 
 impl<Tag> ChildSlot<Tag> {
     pub const fn new(name: &'static str) -> Self {
-        Self { name, slot: Mutex::new(None) }
+        Self {
+            name,
+            slot: Mutex::new(None),
+        }
     }
 
     pub fn lock(&self) -> MutexGuard<'_, Option<(Tag, Child)>> {

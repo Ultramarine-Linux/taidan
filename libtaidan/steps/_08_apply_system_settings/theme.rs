@@ -80,13 +80,19 @@ impl PlasmaInstalled {
 }
 
 fn scheme_installed(name: &str) -> bool {
-    Path::new(COLOR_SCHEMES_DIR).join(format!("{name}.colors")).is_file()
+    Path::new(COLOR_SCHEMES_DIR)
+        .join(format!("{name}.colors"))
+        .is_file()
 }
 
 const fn plasma_look(dark: bool, stock_breeze: bool, installed: PlasmaInstalled) -> PlasmaLook {
     if dark {
         PlasmaLook {
-            lookandfeel: if installed.lookandfeel_dark { Some(PLASMA_DARK) } else { None },
+            lookandfeel: if installed.lookandfeel_dark {
+                Some(PLASMA_DARK)
+            } else {
+                None
+            },
             colors: if !stock_breeze && installed.ultramarine_dark {
                 ULTRAMARINE_DARK
             } else {
@@ -96,7 +102,11 @@ const fn plasma_look(dark: bool, stock_breeze: bool, installed: PlasmaInstalled)
         }
     } else {
         PlasmaLook {
-            lookandfeel: if installed.lookandfeel_light { Some(PLASMA_LIGHT) } else { None },
+            lookandfeel: if installed.lookandfeel_light {
+                Some(PLASMA_LIGHT)
+            } else {
+                None
+            },
             colors: if !stock_breeze && installed.ultramarine_light {
                 ULTRAMARINE_LIGHT
             } else {
@@ -116,7 +126,11 @@ fn plasma_commands(
     let look = plasma_look(dark, breeze_dark, installed);
     tracing::info!(?look, ?accent, "Applying the Plasma theme");
     let headless = |program: &str, args: &[&str]| {
-        [HEADLESS_QT_PLATFORM, program].iter().chain(args).map(|&s| s.to_owned()).collect()
+        [HEADLESS_QT_PLATFORM, program]
+            .iter()
+            .chain(args)
+            .map(|&s| s.to_owned())
+            .collect()
     };
     let apply_colorscheme = |args: &[&str]| headless("plasma-apply-colorscheme", args);
     let kdeglobals = |group, key, value| {
@@ -155,7 +169,10 @@ fn theme_commands(
     if desktop == Desktop::Plasma {
         cmds.extend(plasma_commands(dark, breeze_dark, accent, plasma));
     } else if std::path::Path::new(GSETTINGS).exists() {
-        cmds.push(gsettings("color-scheme", if dark { "prefer-dark" } else { "default" }));
+        cmds.push(gsettings(
+            "color-scheme",
+            if dark { "prefer-dark" } else { "default" },
+        ));
         if let Some(accent) = accent {
             cmds.push(gsettings("accent-color", accent.id()));
         }
@@ -185,7 +202,9 @@ pub(in crate::steps) async fn apply(
     home: &Home,
     desktop: Desktop,
 ) -> Res<bool> {
-    let Some(dark) = settings.dark_mode else { return Ok(false) };
+    let Some(dark) = settings.dark_mode else {
+        return Ok(false);
+    };
     let Some(cmd) = home.session(theme_commands(
         dark,
         settings.breeze_dark,
@@ -222,14 +241,27 @@ mod tests {
         let settings = crate::settings::Settings::default();
         assert!(settings.dark_mode.is_none());
         // No lookup or write for the empty username should be attempted.
-        run(&settings, &crate::cfg::Config::default()).await.unwrap();
+        run(&settings, &crate::cfg::Config::default())
+            .await
+            .unwrap();
     }
 
     #[test]
     fn retry_uses_the_new_theme_and_accent() {
-        let first = theme_commands(true, false, Some(Accent::Blue), Desktop::Plasma, ALL_INSTALLED);
-        let retry =
-            theme_commands(false, false, Some(Accent::Green), Desktop::Plasma, ALL_INSTALLED);
+        let first = theme_commands(
+            true,
+            false,
+            Some(Accent::Blue),
+            Desktop::Plasma,
+            ALL_INSTALLED,
+        );
+        let retry = theme_commands(
+            false,
+            false,
+            Some(Accent::Green),
+            Desktop::Plasma,
+            ALL_INSTALLED,
+        );
         assert!(first.iter().flatten().any(|arg| arg == "UltramarineDark"));
         assert!(first.iter().flatten().any(|arg| arg == PLASMA_DARK));
         assert!(retry.iter().flatten().any(|arg| arg == "UltramarineLight"));
@@ -245,10 +277,22 @@ mod tests {
             let look = plasma_look(dark, stock_breeze, ALL_INSTALLED);
             (look.lookandfeel, look.colors, look.icons)
         };
-        assert_eq!(look(true, true), (Some(PLASMA_DARK), "BreezeDark", "breeze-dark"));
-        assert_eq!(look(true, false), (Some(PLASMA_DARK), ULTRAMARINE_DARK, "breeze-dark"));
-        assert_eq!(look(false, true), (Some(PLASMA_LIGHT), "BreezeLight", "breeze"));
-        assert_eq!(look(false, false), (Some(PLASMA_LIGHT), ULTRAMARINE_LIGHT, "breeze"));
+        assert_eq!(
+            look(true, true),
+            (Some(PLASMA_DARK), "BreezeDark", "breeze-dark")
+        );
+        assert_eq!(
+            look(true, false),
+            (Some(PLASMA_DARK), ULTRAMARINE_DARK, "breeze-dark")
+        );
+        assert_eq!(
+            look(false, true),
+            (Some(PLASMA_LIGHT), "BreezeLight", "breeze")
+        );
+        assert_eq!(
+            look(false, false),
+            (Some(PLASMA_LIGHT), ULTRAMARINE_LIGHT, "breeze")
+        );
     }
 
     #[test]
@@ -263,7 +307,12 @@ mod tests {
         );
         assert_eq!(plasma_look(false, false, ONLY_BREEZE).lookandfeel, None);
         let cmds = theme_commands(false, false, None, Desktop::Plasma, ONLY_BREEZE);
-        assert!(!cmds.iter().flatten().any(|arg| arg == "plasma-apply-lookandfeel"));
+        assert!(
+            !cmds
+                .iter()
+                .flatten()
+                .any(|arg| arg == "plasma-apply-lookandfeel")
+        );
         assert!(cmds.iter().flatten().any(|arg| arg == "BreezeLight"));
     }
 
@@ -273,12 +322,27 @@ mod tests {
             let cmds = theme_commands(dark, false, None, desktop, ALL_INSTALLED);
             cmds.into_iter().flatten().collect::<Vec<_>>()
         };
-        assert!(icons(true, Desktop::Plasma).iter().any(|arg| arg == "breeze-dark"));
-        assert!(icons(false, Desktop::Plasma).iter().any(|arg| arg == "breeze"));
-        assert!(!icons(false, Desktop::Plasma).iter().any(|arg| arg == "breeze-dark"));
+        assert!(
+            icons(true, Desktop::Plasma)
+                .iter()
+                .any(|arg| arg == "breeze-dark")
+        );
+        assert!(
+            icons(false, Desktop::Plasma)
+                .iter()
+                .any(|arg| arg == "breeze")
+        );
+        assert!(
+            !icons(false, Desktop::Plasma)
+                .iter()
+                .any(|arg| arg == "breeze-dark")
+        );
         for desktop in [Desktop::Budgie, Desktop::Xfce] {
             for dark in [false, true] {
-                assert!(desktop.themes(dark).unwrap().icons.is_some(), "{desktop:?} {dark}");
+                assert!(
+                    desktop.themes(dark).unwrap().icons.is_some(),
+                    "{desktop:?} {dark}"
+                );
             }
         }
     }

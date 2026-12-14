@@ -8,9 +8,16 @@ const CHECK_MARK_CONTRAST: f32 = 3.5;
 fn relative_luminance(c: Color) -> f32 {
     let lin = |v: u8| {
         let v = f32::from(v) / 255.0;
-        if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.040_45 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
-    0.2126f32.mul_add(lin(c.red()), 0.7152f32.mul_add(lin(c.green()), 0.0722 * lin(c.blue())))
+    0.2126f32.mul_add(
+        lin(c.red()),
+        0.7152f32.mul_add(lin(c.green()), 0.0722 * lin(c.blue())),
+    )
 }
 
 fn white_text_contrast(c: Color) -> f32 {
@@ -69,7 +76,10 @@ pub fn skip_grub_theme(appearance: &Appearance<'_>) -> bool {
 #[must_use]
 pub fn picked(appearance: &Appearance<'_>) -> Option<libtaidan::theme::Accent> {
     let i = usize::try_from(appearance.get_accent()).ok()?;
-    libtaidan::theme::Accent::ALL.get(i).copied().filter(|_| crate::CFG.desktop().supports_accent())
+    libtaidan::theme::Accent::ALL
+        .get(i)
+        .copied()
+        .filter(|_| crate::CFG.desktop().supports_accent())
 }
 
 #[cfg(test)]

@@ -66,7 +66,9 @@ impl Orca {
         cmd.arg("--replace");
         let locale = self.posix_locale.lock().clone();
         if let Some(locale) = locale {
-            cmd.envs(locale_env(&locale)).env_remove("LC_ALL").env_remove("LC_MESSAGES");
+            cmd.envs(locale_env(&locale))
+                .env_remove("LC_ALL")
+                .env_remove("LC_MESSAGES");
         }
         if let Err(e) = sandbox::apply(&mut cmd) {
             tracing::error!(?e, "cannot set up Orca's sandbox, not starting it");
@@ -77,7 +79,10 @@ impl Orca {
         if self.shut_down.load(Ordering::SeqCst) {
             return;
         }
-        match cmd.spawn().inspect_err(|e| libtaidan::command::report_spawn_error("orca", e)) {
+        match cmd
+            .spawn()
+            .inspect_err(|e| libtaidan::command::report_spawn_error("orca", e))
+        {
             Ok(child) => {
                 let n = self.starts.fetch_add(1, Ordering::SeqCst);
                 *orca = Some((n, child));
@@ -123,7 +128,9 @@ fn saved_path() -> Option<std::path::PathBuf> {
 }
 
 fn load_saved_this_boot() -> Opts {
-    let Some(path) = saved_path() else { return Opts::default() };
+    let Some(path) = saved_path() else {
+        return Opts::default();
+    };
     match std::fs::read(&path) {
         Ok(json) => parse(&json),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Opts::default(),
@@ -213,7 +220,9 @@ fn read(a11y: &A11y<'_>) -> Opts {
 }
 
 fn worker(rx: &mpsc::Receiver<Msg>, ui: &slint::Weak<AppWindow>) {
-    let bus = Connection::session().inspect_err(|e| tracing::error!(?e, "no session bus")).ok();
+    let bus = Connection::session()
+        .inspect_err(|e| tracing::error!(?e, "no session bus"))
+        .ok();
     let mut applied: Option<Opts> = None;
     let mut orca_restart_at: Option<Instant> = None;
     loop {
@@ -242,7 +251,9 @@ fn worker(rx: &mpsc::Receiver<Msg>, ui: &slint::Weak<AppWindow>) {
             orca_restart_at = None;
         }
         let prev = applied.unwrap_or_default();
-        let Some(next) = latest_opts.or(applied) else { continue };
+        let Some(next) = latest_opts.or(applied) else {
+            continue;
+        };
         if applied != Some(next) {
             save(&next);
             write_kwin_config(applied.as_ref(), &next);
@@ -300,7 +311,15 @@ fn apply_kwin_effects(bus: &Connection, first: bool, prev: &Opts, next: &Opts) {
         effect(bus, method, "colorblindnesscorrection");
     }
     if first || prev.dwell_click != next.dwell_click {
-        effect(bus, if next.dwell_click { "loadEffect" } else { "unloadEffect" }, "dwellclicker");
+        effect(
+            bus,
+            if next.dwell_click {
+                "loadEffect"
+            } else {
+                "unloadEffect"
+            },
+            "dwellclicker",
+        );
     }
     if first || prev.zoom != next.zoom {
         if next.zoom {
@@ -340,7 +359,10 @@ fn run_kwin_shortcut(bus: &Connection, name: &str) {
 fn locale_env(posix_locale: &str) -> [(&'static str, String); 2] {
     [
         ("LANG", posix_locale.to_owned()),
-        ("LANGUAGE", crate::l10n::without_codeset(posix_locale).to_owned()),
+        (
+            "LANGUAGE",
+            crate::l10n::without_codeset(posix_locale).to_owned(),
+        ),
     ]
 }
 
@@ -388,7 +410,11 @@ mod sandbox {
 
     impl RealXdgDirs {
         fn from_env() -> (Option<PathBuf>, Self) {
-            let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+            let var = |k: &str| {
+                std::env::var_os(k)
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+            };
             let home = var("HOME");
             let data_dirs = std::env::var_os("XDG_DATA_DIRS")
                 .filter(|v| !v.is_empty())
@@ -398,7 +424,9 @@ mod sandbox {
                     .or_else(|| home.as_ref().map(|h| h.join(".config"))),
                 data_home: var("XDG_DATA_HOME")
                     .or_else(|| home.as_ref().map(|h| h.join(".local/share"))),
-                data_dirs: std::env::split_paths(&data_dirs).filter(|p| p.is_absolute()).collect(),
+                data_dirs: std::env::split_paths(&data_dirs)
+                    .filter(|p| p.is_absolute())
+                    .collect(),
             };
             let base = var("XDG_RUNTIME_DIR").or_else(|| home.map(|h| h.join(".cache")));
             (base, real)
@@ -430,7 +458,8 @@ mod sandbox {
             std::fs::create_dir_all(real.join("dconf"))?;
         }
         link_all(real.config_home.as_deref(), &config, |name| {
-            name.to_str().is_some_and(|n| n == "mimeapps.list" || n.ends_with("-mimeapps.list"))
+            name.to_str()
+                .is_some_and(|n| n == "mimeapps.list" || n.ends_with("-mimeapps.list"))
         })?;
         let mut list = "[Default Applications]\n".to_owned();
         for ty in MIME_TYPES_WITHOUT_HANDLER {
@@ -498,9 +527,11 @@ mod sandbox {
             let fake = tmp.path().join("fake");
             let config_home = fake.join("config");
             let share = fake.join("share");
-            for dir in
-                [config_home.join("gtk-3.0"), share.join("applications"), share.join("icons")]
-            {
+            for dir in [
+                config_home.join("gtk-3.0"),
+                share.join("applications"),
+                share.join("icons"),
+            ] {
                 std::fs::create_dir_all(dir).unwrap();
             }
             std::fs::write(config_home.join("mimeapps.list"), "").unwrap();
@@ -527,7 +558,10 @@ mod sandbox {
                 root.join("share/0/icons").exists() && !root.join("share/0/applications").exists()
             );
             assert!(root.join("share/1").is_dir() && root.join("data").is_dir());
-            let dirs = env_after_rebuild.iter().find(|(k, _)| *k == "XDG_DATA_DIRS").unwrap();
+            let dirs = env_after_rebuild
+                .iter()
+                .find(|(k, _)| *k == "XDG_DATA_DIRS")
+                .unwrap();
             assert_eq!(
                 std::env::split_paths(&dirs.1).collect::<Vec<_>>(),
                 [root.join("share/0"), root.join("share/1")]
@@ -541,7 +575,10 @@ mod sandbox {
             }
             let tmp = tempfile::tempdir().unwrap();
             let (_, real) = RealXdgDirs::from_env();
-            let real_without_config_to_touch = RealXdgDirs { config_home: None, ..real };
+            let real_without_config_to_touch = RealXdgDirs {
+                config_home: None,
+                ..real
+            };
             let env = build(tmp.path(), &real_without_config_to_touch).unwrap();
             for ty in MIME_TYPES_WITHOUT_HANDLER {
                 let out = gio_mime(&env, ty);
@@ -558,13 +595,23 @@ mod tests {
 
     #[test]
     fn parses_saved_options() {
-        let opts = Opts { screen_reader: true, color_filter: 3, ..Opts::default() };
+        let opts = Opts {
+            screen_reader: true,
+            color_filter: 3,
+            ..Opts::default()
+        };
         assert_eq!(parse(&serde_json::to_vec(&opts).unwrap()), opts);
     }
 
     #[test]
     fn missing_saved_fields_are_off() {
-        assert_eq!(parse(br#"{"zoom":true}"#), Opts { zoom: true, ..Opts::default() });
+        assert_eq!(
+            parse(br#"{"zoom":true}"#),
+            Opts {
+                zoom: true,
+                ..Opts::default()
+            }
+        );
     }
 
     #[test]
@@ -577,8 +624,14 @@ mod tests {
     fn locale_envs() {
         assert_eq!(
             locale_env("pt_BR.UTF-8"),
-            [("LANG", "pt_BR.UTF-8".to_owned()), ("LANGUAGE", "pt_BR".to_owned())]
+            [
+                ("LANG", "pt_BR.UTF-8".to_owned()),
+                ("LANGUAGE", "pt_BR".to_owned())
+            ]
         );
-        assert_eq!(locale_env("eo"), [("LANG", "eo".to_owned()), ("LANGUAGE", "eo".to_owned())]);
+        assert_eq!(
+            locale_env("eo"),
+            [("LANG", "eo".to_owned()), ("LANGUAGE", "eo".to_owned())]
+        );
     }
 }

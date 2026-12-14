@@ -22,7 +22,9 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, tweaks: &Tweaks<'_>) {
         let ui = ui.clone();
         move |i, on| {
             let Ok(i) = usize::try_from(i) else { return };
-            let Some(mut item) = model.row_data(i) else { return };
+            let Some(mut item) = model.row_data(i) else {
+                return;
+            };
             item.on = on;
             model.set_row_data(i, item);
             let enabled = model.iter().filter(|t| t.on).collect::<Vec<_>>();
@@ -43,5 +45,10 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, tweaks: &Tweaks<'_>) {
 
 #[must_use]
 pub fn enabled(tweaks: &Tweaks<'_>) -> libtaidan::settings::TweakIds {
-    tweaks.get_items().iter().filter(|t| t.on).map(|t| t.id.to_string()).collect()
+    tweaks
+        .get_items()
+        .iter()
+        .filter(|t| t.on)
+        .map(|t| t.id.to_string())
+        .collect()
 }

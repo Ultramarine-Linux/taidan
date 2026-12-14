@@ -27,17 +27,22 @@ fn run_install(
                 .block_on(simulate_install(settings, callback))
                 .map_err(|e| e.to_string());
         }
-        crate::RT.block_on(libtaidan::start_install(settings, &crate::CFG, callback)).map_err(|e| {
-            // errors go to Sentry and this may name the user
-            tracing::debug!(?e, "installation error");
-            e.diagnostic()
-        })
+        crate::RT
+            .block_on(libtaidan::start_install(settings, &crate::CFG, callback))
+            .map_err(|e| {
+                // errors go to Sentry and this may name the user
+                tracing::debug!(?e, "installation error");
+                e.diagnostic()
+            })
     }));
     let msg = match res {
         Ok(Ok(())) => return None,
         Ok(Err(msg)) => msg,
         Err(payload) => {
-            format!("the installation crashed: {}", crate::ui::panic_message(&*payload))
+            format!(
+                "the installation crashed: {}",
+                crate::ui::panic_message(&*payload)
+            )
         }
     };
     // Full command output is for the local UI only, not the automatic error reporting.
@@ -62,8 +67,10 @@ fn qr_code(url: &str) -> Option<slint::Image> {
 const SIMULATED_ERROR_AFTER_STAGE: Stage = Stage::SystemSetup;
 
 fn simulated_hw(name: &str) -> bool {
-    std::env::var("TAIDAN_SIMULATE_HW")
-        .is_ok_and(|sim| sim.split(',').any(|s| s.trim() == name || s.trim() == "all"))
+    std::env::var("TAIDAN_SIMULATE_HW").is_ok_and(|sim| {
+        sim.split(',')
+            .any(|s| s.trim() == name || s.trim() == "all")
+    })
 }
 
 const SIMULATED_LOG_LINES: usize = 8;
@@ -86,7 +93,9 @@ async fn simulate_install(
         if *stage == SIMULATED_ERROR_AFTER_STAGE
             && std::env::var_os("TAIDAN_SIMULATE_ERROR").is_some()
         {
-            return Err(libtaidan::prelude::Err::Msg("simulated error (TAIDAN_SIMULATE_ERROR)"));
+            return Err(libtaidan::prelude::Err::Msg(
+                "simulated error (TAIDAN_SIMULATE_ERROR)",
+            ));
         }
     }
     if simulated_hw("nvidia") {
@@ -160,7 +169,10 @@ fn start(ui: &slint::Weak<AppWindow>) {
     settings.ims_picked = true;
     settings.nointernet = !online;
     if !online {
-        tracing::info!(chosen = net.get_offline_chosen(), "Installing without the online steps");
+        tracing::info!(
+            chosen = net.get_offline_chosen(),
+            "Installing without the online steps"
+        );
     }
     if install.get_force_offline() {
         tracing::warn!("Retrying without the online steps");
@@ -175,8 +187,10 @@ fn start(ui: &slint::Weak<AppWindow>) {
         move || {
             let error = run_install(&mut settings, &move |msg| on_install_msg(&progress_ui, msg));
             if error.is_none() {
-                *A11Y_APPLIED_AT_INSTALL.lock() =
-                    Some(AppliedA11y { username: settings.username.clone(), a11y: settings.a11y });
+                *A11Y_APPLIED_AT_INSTALL.lock() = Some(AppliedA11y {
+                    username: settings.username.clone(),
+                    a11y: settings.a11y,
+                });
             }
             crate::install_log::end();
             (error, !settings.nointernet)
@@ -258,14 +272,25 @@ static A11Y_APPLIED_AT_INSTALL: parking_lot::Mutex<Option<AppliedA11y>> =
 
 async fn reapply_changed_a11y() {
     let applied = A11Y_APPLIED_AT_INSTALL.lock().clone();
-    let Some(AppliedA11y { username, a11y: applied }) = applied else { return };
+    let Some(AppliedA11y {
+        username,
+        a11y: applied,
+    }) = applied
+    else {
+        return;
+    };
     let a11y = crate::SETTINGS.read().a11y;
     if a11y == applied {
         return;
     }
     // systemd-homed needs the password to open the home again
     let passwd = crate::SETTINGS.read().passwd.clone();
-    let settings = libtaidan::settings::Settings { username, a11y, passwd, ..Default::default() };
+    let settings = libtaidan::settings::Settings {
+        username,
+        a11y,
+        passwd,
+        ..Default::default()
+    };
     if let Err(e) = libtaidan::a11y::reapply_to_user(&settings, &crate::CFG, applied).await {
         tracing::warn!(?e, "cannot carry over the accessibility settings");
     }
@@ -275,7 +300,10 @@ static FINISHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 
 async fn finish(ui: &slint::Weak<AppWindow>, reboot: bool) {
     if is_dev_session() {
-        tracing::warn!(reboot, "Dev session: not marking the system configured, nor rebooting");
+        tracing::warn!(
+            reboot,
+            "Dev session: not marking the system configured, nor rebooting"
+        );
     } else {
         reapply_changed_a11y().await;
         libtaidan::mark_configured().await;
@@ -441,8 +469,14 @@ mod tests {
     fn simulated_install_numbers_its_steps() {
         let msgs = std::sync::Mutex::new(vec![]);
         let callback = |msg| msgs.lock().unwrap().push(msg);
-        let settings = libtaidan::settings::Settings { nointernet: true, ..Default::default() };
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let settings = libtaidan::settings::Settings {
+            nointernet: true,
+            ..Default::default()
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(simulate_install(&settings, &callback)).unwrap();
         let msgs = msgs.into_inner().unwrap();
         let steps = msgs
@@ -452,7 +486,14 @@ mod tests {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        assert_eq!(steps, [Step { stage: Stage::SystemSetup, num: 1, count: 1 }]);
+        assert_eq!(
+            steps,
+            [Step {
+                stage: Stage::SystemSetup,
+                num: 1,
+                count: 1
+            }]
+        );
         assert!(msgs.iter().any(|msg| matches!(msg, InstallMsg::Log(_))));
         assert!(!msgs.iter().any(|msg| matches!(msg, InstallMsg::Warning(_))));
         assert!(matches!(msgs.last(), Some(InstallMsg::Finish)));

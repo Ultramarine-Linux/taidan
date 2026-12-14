@@ -31,12 +31,17 @@ fn redact(url: &str) -> String {
 static PROXY: std::sync::RwLock<Option<Proxy>> = std::sync::RwLock::new(None);
 
 pub fn set(proxy: Option<Proxy>) {
-    *PROXY.write().unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
+    *PROXY
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
 }
 
 #[must_use]
 pub fn get() -> Option<Proxy> {
-    PROXY.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    PROXY
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 impl Proxy {
@@ -57,12 +62,18 @@ impl Proxy {
         {
             return None;
         }
-        let no_proxy =
-            no_proxy.split([',', ' ', '\n']).map(str::trim).filter(|s| !s.is_empty()).join(",");
+        let no_proxy = no_proxy
+            .split([',', ' ', '\n'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .join(",");
         if has_control(&no_proxy) {
             return None;
         }
-        Some(Self { url: url.trim_end_matches('/').to_owned(), no_proxy })
+        Some(Self {
+            url: url.trim_end_matches('/').to_owned(),
+            no_proxy,
+        })
     }
 
     fn is_safe(&self) -> bool {
@@ -90,7 +101,10 @@ impl Proxy {
     }
 
     fn env(&self) -> Vec<String> {
-        self.vars().into_iter().map(|(k, v)| format!("{k}={v}")).collect()
+        self.vars()
+            .into_iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect()
     }
 
     #[must_use]
@@ -102,16 +116,21 @@ impl Proxy {
         let (scheme, rest) = self.url.split_once("://")?;
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let (authority, path) = rest.split_at(end);
-        let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+        let host = authority
+            .rsplit_once('@')
+            .map_or(authority, |(_, host)| host);
         let public = format!("{scheme}://{host}{path}");
         let reparsed = reqwest::Url::parse(&public).ok()?;
-        (reparsed.username().is_empty() && reparsed.password().is_none())
-            .then(|| Self { url: public, no_proxy: self.no_proxy.clone() })
+        (reparsed.username().is_empty() && reparsed.password().is_none()).then(|| Self {
+            url: public,
+            no_proxy: self.no_proxy.clone(),
+        })
     }
 
     #[must_use]
     pub fn public_url(&self) -> String {
-        self.without_credentials().map_or_else(|| redact(&self.url), |p| p.url)
+        self.without_credentials()
+            .map_or_else(|| redact(&self.url), |p| p.url)
     }
 
     pub fn client(&self) -> reqwest::Result<reqwest::Client> {
@@ -127,14 +146,18 @@ impl Proxy {
         if get().as_ref() != Some(self) {
             return Err(Err::Msg("only the installation's proxy can be saved"));
         }
-        crate::root(crate::Verb::ProxyPersist).await.wrap_msg("cannot save the proxy")
+        crate::root(crate::Verb::ProxyPersist)
+            .await
+            .wrap_msg("cannot save the proxy")
     }
 
     pub(crate) fn persist_as_root(&self) -> Result<(), String> {
         if !self.is_safe() {
             return Err("the proxy has control characters in it".to_owned());
         }
-        let world_readable = self.without_credentials().ok_or("the proxy URL is invalid")?;
+        let world_readable = self
+            .without_credentials()
+            .ok_or("the proxy URL is invalid")?;
         let dropin = format!("[main]\nproxy={}\n", self.url);
         crate::helper::write_atomic(Path::new(DNF_DROPIN), dropin.as_bytes(), 0o600)
             .map_err(|e| format!("cannot write the proxy to the dnf config: {e}"))?;
@@ -163,11 +186,17 @@ impl Proxy {
 
 fn starts_with_authority(after_scheme: &str) -> bool {
     !after_scheme.starts_with(['/', '\\'])
-        && !after_scheme.split(['/', '?', '#']).next().is_some_and(|a| a.contains('\\'))
+        && !after_scheme
+            .split(['/', '?', '#'])
+            .next()
+            .is_some_and(|a| a.contains('\\'))
 }
 
 fn escape_unit_value(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace('%', "%%")
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%")
 }
 
 const RPM_OSTREED_ETC: &str = "/etc/systemd/system/rpm-ostreed.service.d/50-taidan-proxy.conf";
@@ -197,7 +226,11 @@ pub(crate) fn rpm_ostreed_as_root(proxy: Option<&Proxy>) -> Result<(), String> {
             .status()
             .inspect_err(|e| crate::command::report_spawn_error("systemctl", e))
             .map_err(|e| format!("cannot run systemctl: {e}"))
-            .and_then(|s| s.success().then_some(()).ok_or(format!("systemctl {args:?}: {s}")))
+            .and_then(|s| {
+                s.success()
+                    .then_some(())
+                    .ok_or(format!("systemctl {args:?}: {s}"))
+            })
     };
     systemctl(&["daemon-reload"])?;
     systemctl(&["try-restart", "rpm-ostreed.service"])
@@ -208,7 +241,10 @@ const ETC_ENVIRONMENT: &str = "/etc/environment";
 fn without_proxy_vars(env: &str) -> String {
     env.lines()
         .filter(|line| {
-            let key = line.split_once('=').map_or("", |(k, _)| k).to_ascii_lowercase();
+            let key = line
+                .split_once('=')
+                .map_or("", |(k, _)| k)
+                .to_ascii_lowercase();
             !matches!(key.as_str(), "http_proxy" | "https_proxy" | "no_proxy")
         })
         .map(|line| format!("{line}\n"))
@@ -219,7 +255,9 @@ impl Proxy {
     /// libdnf5 has no `no_proxy` of its own
     pub async fn write_repo_overrides(&self) -> Res<()> {
         if get().as_ref() != Some(self) {
-            return Err(Err::Msg("only the installation's proxy has overrides written"));
+            return Err(Err::Msg(
+                "only the installation's proxy has overrides written",
+            ));
         }
         crate::root(crate::Verb::ProxyRepoOverrides)
             .await
@@ -245,7 +283,11 @@ impl Proxy {
     }
 }
 
-const REPO_DIRS: [&str; 3] = ["/etc/yum.repos.d", "/etc/distro.repos.d", "/usr/share/dnf5/repos.d"];
+const REPO_DIRS: [&str; 3] = [
+    "/etc/yum.repos.d",
+    "/etc/distro.repos.d",
+    "/usr/share/dnf5/repos.d",
+];
 
 const REPO_OVERRIDE: &str = "/etc/dnf/repos.override.d/50-taidan-proxy-bypass.repo";
 
@@ -268,21 +310,29 @@ fn repo_hosts(text: &str) -> Vec<(String, Vec<String>)> {
             in_urls = false;
             continue;
         } else {
-            let Some((key, value)) = line.split_once('=') else { continue };
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
             in_urls = matches!(key.trim(), "baseurl" | "metalink" | "mirrorlist");
             if !in_urls {
                 continue;
             }
             value
         };
-        let Some((_, hosts)) = repos.last_mut() else { continue };
+        let Some((_, hosts)) = repos.last_mut() else {
+            continue;
+        };
         for url in values.split([',', ' ', '\t']).filter(|u| !u.is_empty()) {
             if let Ok(url) = reqwest::Url::parse(url)
                 && let Some(host) = url.host_str()
                 && !host.is_empty()
                 && !host.contains('$')
             {
-                hosts.push(host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase());
+                hosts.push(
+                    host.trim_start_matches('[')
+                        .trim_end_matches(']')
+                        .to_ascii_lowercase(),
+                );
             }
         }
     }
@@ -301,28 +351,42 @@ fn repo_overrides(repos: &[(String, Vec<String>)], no_proxy: &str) -> String {
 
 fn is_literal_repo_id(id: &str) -> bool {
     !id.is_empty()
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
 fn bypassed(host: &str, no_proxy: &str) -> bool {
-    let host = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
     let host_ip = host.parse::<std::net::IpAddr>().ok();
-    no_proxy.split(',').map(str::trim).filter(|e| !e.is_empty()).any(|entry| {
-        if entry == "*" {
-            return true;
-        }
-        let entry = entry.to_ascii_lowercase();
-        if let Some(host_ip) = host_ip {
-            let (net, bits) = entry.split_once('/').unwrap_or((&entry, ""));
-            let net = net.trim_start_matches('[').trim_end_matches(']');
-            let Ok(net) = net.parse::<std::net::IpAddr>() else { return false };
-            return in_cidr(host_ip, net, bits.parse().ok());
-        }
-        let name = entry.split(':').next().unwrap_or_default();
-        let name = name.trim_start_matches('*').trim_start_matches('.');
-        !name.is_empty()
-            && (host == name || host.strip_suffix(name).is_some_and(|rest| rest.ends_with('.')))
-    })
+    no_proxy
+        .split(',')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .any(|entry| {
+            if entry == "*" {
+                return true;
+            }
+            let entry = entry.to_ascii_lowercase();
+            if let Some(host_ip) = host_ip {
+                let (net, bits) = entry.split_once('/').unwrap_or((&entry, ""));
+                let net = net.trim_start_matches('[').trim_end_matches(']');
+                let Ok(net) = net.parse::<std::net::IpAddr>() else {
+                    return false;
+                };
+                return in_cidr(host_ip, net, bits.parse().ok());
+            }
+            let name = entry.split(':').next().unwrap_or_default();
+            let name = name.trim_start_matches('*').trim_start_matches('.');
+            !name.is_empty()
+                && (host == name
+                    || host
+                        .strip_suffix(name)
+                        .is_some_and(|rest| rest.ends_with('.')))
+        })
 }
 
 fn in_cidr(ip: std::net::IpAddr, net: std::net::IpAddr, bits: Option<u32>) -> bool {
@@ -350,7 +414,12 @@ const DNF_DROPIN: &str = "/etc/dnf/libdnf5.conf.d/50-taidan-proxy.conf";
 
 pub async fn clear() -> Res<()> {
     let failure = "cannot remove the saved proxy";
-    crate::root_if_any_exists(&[DNF_DROPIN, REPO_OVERRIDE], crate::Verb::ProxyClear, failure).await
+    crate::root_if_any_exists(
+        &[DNF_DROPIN, REPO_OVERRIDE],
+        crate::Verb::ProxyClear,
+        failure,
+    )
+    .await
 }
 
 pub(crate) fn clear_as_root() -> std::io::Result<()> {
@@ -381,7 +450,10 @@ mod tests {
         let dropin = proxy.systemd_dropin();
         assert!(dropin.starts_with("[Service]\n"), "{dropin}");
         assert!(dropin.contains("Environment=\"https_proxy=http://bob:p%%40ss@proxy:3128\"\n"));
-        assert!(dropin.contains("Environment=\"no_proxy=localhost\"\n"), "{dropin}");
+        assert!(
+            dropin.contains("Environment=\"no_proxy=localhost\"\n"),
+            "{dropin}"
+        );
     }
 
     #[test]
@@ -389,18 +461,27 @@ mod tests {
         let proxy = Proxy::new("http://bob:hunter2@proxy.example.com:3128", "").unwrap();
         let debug = format!("{proxy:?}");
         assert!(!debug.contains("hunter2"), "{debug}");
-        assert!(debug.contains("bob:redacted@proxy.example.com:3128"), "{debug}");
+        assert!(
+            debug.contains("bob:redacted@proxy.example.com:3128"),
+            "{debug}"
+        );
         let proxy = Proxy::new("proxy.example.com:3128", "").unwrap();
         assert!(format!("{proxy:?}").contains("http://proxy.example.com:3128"));
     }
 
     #[test]
     fn parses() {
-        let p =
-            Proxy::new(" proxy.example.com:3128 ", "localhost, .example.com\n10.0.0.0/8").unwrap();
+        let p = Proxy::new(
+            " proxy.example.com:3128 ",
+            "localhost, .example.com\n10.0.0.0/8",
+        )
+        .unwrap();
         assert_eq!(p.url, "http://proxy.example.com:3128");
         assert_eq!(p.no_proxy, "localhost,.example.com,10.0.0.0/8");
-        assert_eq!(Proxy::new("socks5://10.0.0.1:1080", "").unwrap().url, "socks5://10.0.0.1:1080");
+        assert_eq!(
+            Proxy::new("socks5://10.0.0.1:1080", "").unwrap().url,
+            "socks5://10.0.0.1:1080"
+        );
         assert!(Proxy::new("", "").is_none());
         assert!(Proxy::new("ftp://x:21", "").is_none());
     }
@@ -410,7 +491,10 @@ mod tests {
         use tokio::io::AsyncReadExt;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let client = Proxy::new(&format!("socks5h://{addr}"), "").unwrap().client().unwrap();
+        let client = Proxy::new(&format!("socks5h://{addr}"), "")
+            .unwrap()
+            .client()
+            .unwrap();
         let req = tokio::spawn(async move { client.get("http://example.com").send().await });
         let (mut sock, _) = listener.accept().await.unwrap();
         let mut greeting = [0; 1];
@@ -428,9 +512,15 @@ mod tests {
         assert!(Proxy::new("p:8080", "localhost\r,example.com").is_some());
         assert!(Proxy::new("p:8080", "local\rhost").is_none());
         assert!(Proxy::new("p:8080", "local\u{1b}host").is_none());
-        let p = Proxy { url: "http://p:8080\nevil=1".into(), no_proxy: String::new() };
+        let p = Proxy {
+            url: "http://p:8080\nevil=1".into(),
+            no_proxy: String::new(),
+        };
         assert!(!p.is_safe());
-        let p = Proxy { url: "http://p:8080".into(), no_proxy: "a\nb".into() };
+        let p = Proxy {
+            url: "http://p:8080".into(),
+            no_proxy: "a\nb".into(),
+        };
         assert!(!p.is_safe());
         assert!(Proxy::new("p:8080", "a\nb").unwrap().is_safe());
     }
@@ -442,13 +532,19 @@ mod tests {
         assert_eq!(public.url, "http://proxy.example.com:3128");
         assert_eq!(public.no_proxy, "localhost");
         let p = Proxy::new("http://bob@proxy.example.com:3128", "").unwrap();
-        assert_eq!(p.without_credentials().unwrap().url, "http://proxy.example.com:3128");
+        assert_eq!(
+            p.without_credentials().unwrap().url,
+            "http://proxy.example.com:3128"
+        );
         let p = Proxy::new("proxy.example.com:3128", "").unwrap();
         assert_eq!(p.without_credentials().unwrap(), p);
         // the URL parser drops a default port, and curl then assumes 1080 for a proxy
         let p = Proxy::new("HTTP://bob:pw@proxy.example.com:80", "").unwrap();
         assert_eq!(p.url, "http://bob:pw@proxy.example.com:80");
-        assert_eq!(p.without_credentials().unwrap().url, "http://proxy.example.com:80");
+        assert_eq!(
+            p.without_credentials().unwrap().url,
+            "http://proxy.example.com:80"
+        );
         assert!(Proxy::new("http:///bob:hunter2@proxy.example:3128", "").is_none());
         assert!(Proxy::new("http:\\\\bob:hunter2@proxy.example:3128", "").is_none());
         assert!(Proxy::new("http://bob:hunter2\\@proxy.example:3128", "").is_none());
@@ -457,7 +553,10 @@ mod tests {
     #[test]
     fn drops_proxy_vars_from_etc_environment() {
         let env = "LANG=C\nhttp_proxy=x\nHTTPS_PROXY=y\nNo_Proxy=z\nhttp_proxy_user=keep\n# c\n";
-        assert_eq!(without_proxy_vars(env), "LANG=C\nhttp_proxy_user=keep\n# c\n");
+        assert_eq!(
+            without_proxy_vars(env),
+            "LANG=C\nhttp_proxy_user=keep\n# c\n"
+        );
         assert_eq!(without_proxy_vars("A=1"), "A=1\n");
         assert_eq!(without_proxy_vars(""), "");
     }
@@ -481,7 +580,13 @@ baseurl=https://$mirrorhost/fedora/
 ";
         let repos = repo_hosts(text);
         assert_eq!(repos.len(), 3);
-        assert_eq!(repos[0], ("fedora".to_owned(), vec!["mirrors.fedoraproject.org".to_owned()]));
+        assert_eq!(
+            repos[0],
+            (
+                "fedora".to_owned(),
+                vec!["mirrors.fedoraproject.org".to_owned()]
+            )
+        );
         assert_eq!(repos[1].0, "corp");
         assert_eq!(repos[1].1, ["mirror.corp", "backup.corp"]);
         assert!(repos[2].1.is_empty());

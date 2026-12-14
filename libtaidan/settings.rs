@@ -100,17 +100,24 @@ mod tests {
 
     #[test]
     fn debug_output_redacts_password() {
-        let settings =
-            Settings { passwd: "correct_horse_battery_staple".into(), ..Settings::default() };
+        let settings = Settings {
+            passwd: "correct_horse_battery_staple".into(),
+            ..Settings::default()
+        };
         let rendered = format!("{settings:?}");
-        assert!(!rendered.contains("correct_horse_battery_staple"), "{rendered}");
+        assert!(
+            !rendered.contains("correct_horse_battery_staple"),
+            "{rendered}"
+        );
         assert!(rendered.contains("[REDACTED]"), "{rendered}");
     }
 
     #[test]
     fn serialized_output_omits_password() {
-        let settings =
-            Settings { passwd: "correct_horse_battery_staple".into(), ..Settings::default() };
+        let settings = Settings {
+            passwd: "correct_horse_battery_staple".into(),
+            ..Settings::default()
+        };
         let json = serde_json::to_string(&settings).unwrap();
         assert!(!json.contains("correct_horse_battery_staple"), "{json}");
         assert!(!json.contains("passwd"), "{json}");
@@ -121,7 +128,10 @@ mod tests {
         let mut json = serde_json::to_value(Settings::default()).unwrap();
         json["passwd"] = serde_json::Value::String("correct_horse_battery_staple".into());
         let restored: Settings = serde_json::from_value(json).unwrap();
-        assert_eq!(restored.passwd.expose_secret(), "correct_horse_battery_staple");
+        assert_eq!(
+            restored.passwd.expose_secret(),
+            "correct_horse_battery_staple"
+        );
     }
 
     #[test]

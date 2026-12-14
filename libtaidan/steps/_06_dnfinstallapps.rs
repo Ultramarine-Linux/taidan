@@ -14,7 +14,10 @@ async fn swap_ffmpeg(callback: &impl crate::Callback) {
         return;
     }
     if let Err(e) = crate::dnf::handle_dnf(callback, crate::Verb::DnfSwapFfmpeg).await {
-        tracing::warn!(?e, "cannot swap ffmpeg-free for ffmpeg, codecs may be left out");
+        tracing::warn!(
+            ?e,
+            "cannot swap ffmpeg-free for ffmpeg, codecs may be left out"
+        );
     }
 }
 
@@ -54,9 +57,11 @@ pub(super) async fn run(
     super::flatpaks_and_packages(sender, &settings.actions[2], pkgs, false).await?;
     if dnf {
         for script in &settings.actions[3] {
-            super::root(crate::Verb::RunScript { script: script.clone() })
-                .await
-                .wrap_message(|_| format!("script failed: {script}"))?;
+            super::root(crate::Verb::RunScript {
+                script: script.clone(),
+            })
+            .await
+            .wrap_message(|_| format!("script failed: {script}"))?;
         }
     }
     Ok(())
