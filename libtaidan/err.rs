@@ -3,11 +3,7 @@ pub enum Err {
     #[error("fail to run program `{0}`: {1}")]
     FailToRunProgram(&'static str, std::io::Error),
     #[error("program `{name}` failed{}", fail_detail(*rc, output))]
-    ProgramFail {
-        name: &'static str,
-        output: String,
-        rc: Option<i32>,
-    },
+    ProgramFail { name: &'static str, output: String, rc: Option<i32> },
     #[error("request error: {0}")]
     Reqwest(#[from] reqwest::Error),
     #[error("{0}: {1}")]
@@ -27,9 +23,7 @@ pub enum Err {
 }
 
 fn fail_detail(rc: Option<i32>, output: &str) -> String {
-    let mut detail = rc
-        .map(|rc| format!(" with exit code {rc}"))
-        .unwrap_or_default();
+    let mut detail = rc.map(|rc| format!(" with exit code {rc}")).unwrap_or_default();
     if let Some(line) = output.lines().map(str::trim).rfind(|l| !l.is_empty()) {
         detail.push_str(": ");
         detail.extend(line.chars().take(300));
@@ -56,11 +50,7 @@ impl Err {
         let mut output = String::from_utf8_lossy(&out.stdout).into_owned();
         output.push_str(&String::from_utf8_lossy(&out.stderr));
         crate::command::report_exit(name, out.status, &output);
-        Self::ProgramFail {
-            name,
-            output,
-            rc: out.status.code(),
-        }
+        Self::ProgramFail { name, output, rc: out.status.code() }
     }
 
     pub fn _fail_to_run(program: &'static str) -> impl FnOnce(std::io::Error) -> Self {
@@ -94,11 +84,7 @@ mod tests {
         let output = format!("{}important first line\nlast line\n", "x".repeat(400));
         let error = Err::WrapMsg(
             "cannot create the user",
-            Box::new(Err::ProgramFail {
-                name: "useradd",
-                output: output.clone(),
-                rc: Some(1),
-            }),
+            Box::new(Err::ProgramFail { name: "useradd", output: output.clone(), rc: Some(1) }),
         );
         assert!(!error.to_string().contains("important first line"));
         let detail = error.diagnostic();
