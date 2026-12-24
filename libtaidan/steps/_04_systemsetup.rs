@@ -72,7 +72,7 @@ pub(super) async fn run(
     if !cfg.systemd_homed() && video_group_exists().await {
         tracing::info!("Adding the user to the video group");
         if let Err(e) =
-            crate::root(crate::Verb::AddToVideo { user: settings.username.clone() }).await
+            crate::root(crate::helper::AddToVideo { user: settings.username.clone() }.into()).await
         {
             tracing::warn!(?e, "cannot add the user to the video group");
         }
@@ -151,7 +151,7 @@ async fn persist_record(ids: &[String]) {
 
 async fn apply_location(settings: &crate::settings::Settings) {
     if let Some(on) = settings.location
-        && let Err(e) = crate::root(crate::Verb::Location { on }).await
+        && let Err(e) = crate::root(crate::helper::Location { on }.into()).await
     {
         tracing::warn!(?e, on, "cannot switch location services");
     }
@@ -183,7 +183,7 @@ fn langpack_candidates(locale: &str) -> Vec<String> {
 }
 
 async fn packages_in_repos(pkgs: &[String]) -> Res<Vec<String>> {
-    let out = crate::root_output(crate::Verb::RepoQuery { pkgs: pkgs.to_vec() }).await?;
+    let out = crate::root_output(crate::helper::RepoQuery { pkgs: pkgs.to_vec() }.into()).await?;
     Ok(out.lines().map(str::to_owned).collect())
 }
 

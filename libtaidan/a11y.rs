@@ -385,7 +385,7 @@ async fn apply_to_gdm_greeter(on: bool) {
     if !std::path::Path::new(crate::helper::GDM_DCONF_PROFILE).exists() {
         return;
     }
-    if let Err(e) = crate::root(crate::Verb::GdmScreenReader { on }).await {
+    if let Err(e) = crate::root(crate::helper::GdmScreenReader { on }.into()).await {
         tracing::warn!(?e, on, "cannot set the screen reader on the login screen");
     }
 }

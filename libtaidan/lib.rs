@@ -117,7 +117,7 @@ const CLOCK_SYNC_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
 async fn sync_clock() {
     tracing::info!(clock = %jiff::Timestamp::now(), "Turning on network time sync");
-    if let Err(e) = root(Verb::EnableNtp).await {
+    if let Err(e) = root(helper::EnableNtp.into()).await {
         tracing::warn!(?e, "cannot turn on network time sync");
         return;
     }
@@ -298,11 +298,15 @@ pub async fn as_user(
     if current.as_ref().is_some_and(|c| c.as_encoded_bytes() == user.as_bytes()) {
         return run_here(&argv, input).await;
     }
-    root_with_stdin(Verb::AsUser { user: user.to_owned(), argv }, input.unwrap_or_default()).await
+    root_with_stdin(
+        helper::AsUser { user: user.to_owned(), argv }.into(),
+        input.unwrap_or_default(),
+    )
+    .await
 }
 
 pub async fn mark_configured() {
-    if let Err(e) = root(Verb::MarkConfigured).await {
+    if let Err(e) = root(helper::MarkConfigured.into()).await {
         tracing::error!(?e, "cannot mark the system configured");
     }
 }

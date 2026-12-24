@@ -165,7 +165,7 @@ pub(super) fn portal_command(
     }
     let lang = std::env::var("LANG").ok();
     let proxy = proxy.and_then(|(url, bypass)| libtaidan::proxy::Proxy::new(&url, &bypass));
-    let verb = libtaidan::Verb::StartPortal { socket, lang, uri: uri.to_owned() };
+    let verb = libtaidan::helper::StartPortal { socket, lang, uri: uri.to_owned() }.into();
     let mut cmd = libtaidan::helper::std_command(&verb);
     let stdin = libtaidan::helper::stdin_with_proxy(&verb, &[], proxy.as_ref());
     cmd.stdin(std::process::Stdio::piped());
@@ -177,7 +177,7 @@ pub(super) fn fits_bind_paths(path: &str) -> bool {
 }
 
 pub(super) fn stop_portal_unit() -> libtaidan::prelude::Res<()> {
-    std::thread::spawn(|| crate::RT.block_on(libtaidan::root(libtaidan::Verb::StopPortal)))
+    std::thread::spawn(|| crate::RT.block_on(libtaidan::root(libtaidan::helper::StopPortal.into())))
         .join()
         .unwrap_or_else(|_| Err(libtaidan::prelude::Err::Msg("stopping the portal panicked")))
 }

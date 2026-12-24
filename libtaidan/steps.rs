@@ -101,14 +101,14 @@ async fn flatpaks_and_packages<C: crate::Callback>(
         if refs.is_empty() {
             return Ok(());
         }
-        let verb = crate::Verb::FlatpakInstall { refs: refs.to_vec(), download_only };
+        let verb = crate::helper::FlatpakInstall { refs: refs.to_vec(), download_only }.into();
         crate::dnf::run_logged(callback, "flatpak", &verb, &[], |_| {}).await
     };
     let packages = async {
         if pkgs.is_empty() {
             return Ok(());
         }
-        let verb = crate::Verb::DnfExtras { pkgs: pkgs.to_vec(), download_only };
+        let verb = crate::helper::DnfExtras { pkgs: pkgs.to_vec(), download_only }.into();
         crate::dnf::handle_dnf(callback, verb).await
     };
     // flatpak and dnf don't affect each other, and neither is cancelled when the other fails

@@ -115,7 +115,7 @@ pub(crate) async fn handle_dnf(callback: &impl crate::Callback, verb: crate::Ver
 #[tracing::instrument]
 pub(super) async fn enable_repo(repo: &str) -> Res<()> {
     tracing::debug!("Enabling repo");
-    crate::root(crate::Verb::EnableRepo { repo: repo.to_owned() })
+    crate::root(crate::helper::EnableRepo { repo: repo.to_owned() }.into())
         .await
         .wrap_message(|_| format!("cannot enable repo `{repo}`"))
 }

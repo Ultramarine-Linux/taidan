@@ -1,4 +1,4 @@
-use crate::{Verb, prelude::*, root};
+use crate::{prelude::*, root};
 use tokio::process::Command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -276,12 +276,12 @@ enum Installed {
 async fn install_pkgs(cfg: &crate::cfg::Config, pkgs: &[&str]) -> Res<Installed> {
     let owned = pkgs.iter().map(|&p| p.to_owned()).collect();
     let (verb, installed) = if super::is_ostree().await {
-        (Verb::RpmOstreeInstall { pkgs: owned }, Installed::Ostree)
+        (crate::helper::RpmOstreeInstall { pkgs: owned }.into(), Installed::Ostree)
     } else if cfg.skip_dnf() {
         tracing::info!(?pkgs, "skip_dnf is set, not installing driver packages");
         return Ok(Installed::Skipped);
     } else {
-        (Verb::DnfDrivers { pkgs: owned }, Installed::Dnf)
+        (crate::helper::DnfDrivers { pkgs: owned }.into(), Installed::Dnf)
     };
     root(verb).await.wrap_message(|_| format!("pkgs={pkgs:?}"))?;
     Ok(installed)
@@ -306,7 +306,7 @@ impl Drivers {
     }
 
     async fn kernel_booting_next() -> Res<String> {
-        let out = crate::root_output(Verb::DefaultKernel).await;
+        let out = crate::root_output(crate::helper::DefaultKernel.into()).await;
         if let Ok(out) = &out
             && let Some(kver) = out.trim().strip_prefix("/boot/vmlinuz-")
         {
@@ -322,7 +322,7 @@ impl Drivers {
     async fn build_kmod(module: &str) -> Res<bool> {
         let kver = Self::kernel_booting_next().await?;
         tracing::info!(kver, module, "Waiting for akmods to build the kernel module");
-        if let Err(e) = root(Verb::Akmods { kernel: kver.clone() }).await {
+        if let Err(e) = root(crate::helper::Akmods { kernel: kver.clone() }.into()).await {
             tracing::warn!(?e, "akmods failed");
         }
         Ok(Command::new("modinfo")
@@ -399,7 +399,7 @@ impl Drivers {
         install_pkgs(cfg, &pkgs).await?;
         let primary_gpu = std::env::var("STELLAR_OPTION").is_ok_and(|x| x == "1");
         let mut primary_failed = false;
-        if primary_gpu && let Err(e) = root(Verb::NvidiaPrimaryGpu).await {
+        if primary_gpu && let Err(e) = root(crate::helper::NvidiaPrimaryGpu.into()).await {
             tracing::warn!(?e, "cannot set nvidia as primary gpu");
             primary_failed = true;
         }

@@ -40,9 +40,9 @@ impl Certs {
             if !std::path::Path::new(CERT_DIR).join(&self.network).is_dir() {
                 return;
             }
-            libtaidan::Verb::PruneCerts { network, keep: self.attempt.clone() }
+            libtaidan::helper::PruneCerts { network, keep: self.attempt.clone() }.into()
         } else if let Some(attempt) = &self.attempt {
-            libtaidan::Verb::RemoveCertAttempt { network, attempt: attempt.clone() }
+            libtaidan::helper::RemoveCertAttempt { network, attempt: attempt.clone() }.into()
         } else {
             return;
         };
@@ -75,11 +75,12 @@ pub(super) fn install_certs(login: &mut EnterpriseLogin) -> Result<Certs, Failur
         certs.attempt = Some(stamp.clone());
         let res =
             std::fs::read(path.as_str()).map_err(libtaidan::prelude::Err::Io).and_then(|content| {
-                let verb = libtaidan::Verb::InstallCert {
+                let verb = libtaidan::helper::InstallCert {
                     network: network.clone(),
                     attempt: stamp.clone(),
                     file: file.clone(),
-                };
+                }
+                .into();
                 crate::RT.block_on(libtaidan::root_with_stdin(verb, &content))
             });
         if let Err(e) = res {

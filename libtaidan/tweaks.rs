@@ -262,7 +262,7 @@ impl Tweak {
     pub async fn run(&self, settings: &[u8], on: bool, callback: &impl crate::Callback) -> bool {
         let id = self.id().to_string_lossy().into_owned();
         tracing::info!(id, on, "Running tweak");
-        let verb = crate::Verb::RunTweak { id, on };
+        let verb = crate::helper::RunTweak { id, on }.into();
         match crate::dnf::run_logged(callback, "tweak", &verb, settings, |_| {}).await {
             Ok(()) => true,
             Err(err) => {
@@ -294,7 +294,7 @@ pub async fn record_on(ids: &[String]) -> Res<()> {
     if ids.is_empty() {
         return clear_on_record().await;
     }
-    crate::root(crate::Verb::RecordTweaks { ids: ids.to_vec() })
+    crate::root(crate::helper::RecordTweaks { ids: ids.to_vec() }.into())
         .await
         .wrap_msg("cannot record the tweaks turned on")
 }
@@ -306,7 +306,7 @@ pub(crate) fn write_on_record(ids: &[String]) -> std::io::Result<()> {
 
 pub async fn clear_on_record() -> Res<()> {
     let failure = "cannot remove the tweaks record";
-    crate::root_if_any_exists(&[ON_RECORD], crate::Verb::ClearTweakRecord, failure).await
+    crate::root_if_any_exists(&[ON_RECORD], crate::helper::ClearTweakRecord.into(), failure).await
 }
 
 // see https://gitlab.com/x86-psABIs/x86-64-ABI for the features each level needs
