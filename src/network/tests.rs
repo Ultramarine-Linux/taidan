@@ -6,8 +6,8 @@ use super::nm::{
     NmSettings, SECRET_FLAG_NOT_REQUIRED,
 };
 use super::settings::{
-    ABOVE_DEFAULT_WIRED_PRIORITY, IpConfig, eap_settings, enterprise_settings, realm,
-    wifi_settings, wired_settings,
+    ABOVE_DEFAULT_WIRED_PRIORITY, EnterpriseSettings, IpConfig, WifiSecurity, WifiSettings,
+    eap_settings, realm, wired_settings,
 };
 use super::sync_model;
 
@@ -59,13 +59,27 @@ fn cert_names_are_unique() {
 
 #[test]
 fn hidden_wifi_settings() {
-    let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", false);
+    let s = WifiSettings {
+        ssid: b"Home",
+        name: "Home",
+        security: WifiSecurity::Sae("hunter22"),
+        hidden: false,
+    }
+    .into_settings();
     assert!(!s["802-11-wireless"].contains_key("hidden"));
-    let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", true);
+    let s = WifiSettings {
+        ssid: b"Home",
+        name: "Home",
+        security: WifiSecurity::Sae("hunter22"),
+        hidden: true,
+    }
+    .into_settings();
     assert_eq!(s["802-11-wireless"]["hidden"], Value::from(true));
     assert_eq!(s["802-11-wireless-security"]["key-mgmt"], Value::from("sae"));
     assert_eq!(s["802-11-wireless-security"]["psk"], Value::from("hunter22"));
-    let s = wifi_settings(b"Cafe", "Cafe", KeyMgmt::Open, "", true);
+    let s =
+        WifiSettings { ssid: b"Cafe", name: "Cafe", security: WifiSecurity::Open, hidden: true }
+            .into_settings();
     assert!(!s.contains_key("802-11-wireless-security"));
 }
 
@@ -73,7 +87,9 @@ fn hidden_wifi_settings() {
 fn non_utf8_ssid_kept_as_bytes() {
     let ssid = b"Caf\xe9";
     let name = String::from_utf8_lossy(ssid).into_owned();
-    let s = wifi_settings(ssid, &name, KeyMgmt::Psk, "hunter22", false);
+    let s =
+        WifiSettings { ssid, name: &name, security: WifiSecurity::Psk("hunter22"), hidden: false }
+            .into_settings();
     assert_eq!(s["802-11-wireless"]["ssid"], Value::from(ssid.to_vec()));
     assert_eq!(s["connection"]["id"], Value::from("Caf\u{fffd}"));
 }
@@ -95,11 +111,26 @@ fn owned(settings: nm::ConnSettings<'_>) -> NmSettings {
 
 #[test]
 fn security_of_saved_connections() {
-    let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", true);
+    let s = WifiSettings {
+        ssid: b"Home",
+        name: "Home",
+        security: WifiSecurity::Sae("hunter22"),
+        hidden: true,
+    }
+    .into_settings();
     assert_eq!(owned(s).security(), Some((KeyMgmt::Sae, true)));
-    let s = wifi_settings(b"Cafe", "Cafe", KeyMgmt::Open, "", false);
+    let s =
+        WifiSettings { ssid: b"Cafe", name: "Cafe", security: WifiSecurity::Open, hidden: false }
+            .into_settings();
     assert_eq!(owned(s).security(), Some((KeyMgmt::Open, false)));
-    let s = wifi_settings(b"Lab", "Lab", KeyMgmt::Enterprise, "", false);
+    let login = login(EapMethod::Peap, "mschapv2");
+    let s = WifiSettings {
+        ssid: b"Lab",
+        name: "Lab",
+        security: WifiSecurity::Enterprise(&login),
+        hidden: false,
+    }
+    .into_settings();
     assert_eq!(owned(s).security(), None);
 }
 
@@ -188,29 +219,69 @@ fn login(method: EapMethod, inner: &str) -> EnterpriseLogin {
 #[test]
 fn enterprise_settings_verify_server() {
     let login = login(EapMethod::Peap, "mschapv2");
-    let s = enterprise_settings(&login, b"eduroam", false, KeyMgmt::Enterprise);
+    let enterprise = EnterpriseSettings { login: &login, tls_only: false };
+    let s = enterprise.wifi(b"eduroam", Some(KeyMgmt::Enterprise)).into_settings();
     let x = &s["802-1x"];
     assert_eq!(x["eap"], Value::from(vec!["peap"]));
     assert_eq!(x["phase2-auth"], Value::from("mschapv2"));
     assert_eq!(x["anonymous-identity"], Value::from("anonymous@uni.example.edu"));
     assert_eq!(x["domain-suffix-match"], Value::from("uni.example.edu"));
     assert_eq!(x["system-ca-certs"], Value::from(true));
+    assert_eq!(x["password"], Value::from(login.password.as_str()));
+    assert!(!s["802-11-wireless-security"].contains_key("psk"));
     assert!(!x.contains_key("phase1-peapver"));
     assert!(!s["802-11-wireless"].contains_key("hidden"));
     assert_eq!(s["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
-    let suite_b = enterprise_settings(&login, b"eduroam", false, KeyMgmt::EnterpriseSuiteB);
+    let suite_b = enterprise.wifi(b"eduroam", Some(KeyMgmt::EnterpriseSuiteB)).into_settings();
     assert_eq!(suite_b["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap-suite-b-192"));
-    let hidden = enterprise_settings(&login, b"eduroam", true, KeyMgmt::Enterprise);
+    assert!(!suite_b["802-11-wireless-security"].contains_key("psk"));
+    let hidden = enterprise.wifi(b"eduroam", None).into_settings();
     assert_eq!(hidden["802-11-wireless"]["hidden"], Value::from(true));
-    let psk = enterprise_settings(&login, b"x", false, KeyMgmt::Psk);
+    let psk = enterprise.wifi(b"x", Some(KeyMgmt::Psk)).into_settings();
     assert_eq!(psk["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
     let wired = EnterpriseLogin { wired: true, ..login };
-    let s = enterprise_settings(&wired, &[], false, KeyMgmt::Enterprise);
+    let enterprise = EnterpriseSettings { login: &wired, tls_only: false };
+    let s = enterprise.wired();
     assert_eq!(s["connection"]["type"], Value::from("802-3-ethernet"));
     assert!(!s.contains_key("802-11-wireless-security"));
     assert_eq!(s["connection"]["autoconnect-priority"], Value::from(ABOVE_DEFAULT_WIRED_PRIORITY));
     let plain = wired_settings("Wired connection", None);
     assert!(!plain["connection"].contains_key("autoconnect-priority"));
+}
+
+#[test]
+fn wifi_authentication_keeps_personal_and_enterprise_credentials_separate() {
+    for (security, key_mgmt, password) in [
+        (WifiSecurity::Psk("hunter22"), "wpa-psk", Some("hunter22")),
+        (WifiSecurity::Sae("hunter22"), "sae", Some("hunter22")),
+        (WifiSecurity::Owe, "owe", None),
+    ] {
+        security.validate().unwrap();
+        let s =
+            WifiSettings { ssid: b"Home", name: "Home", hidden: false, security }.into_settings();
+        let section = &s["802-11-wireless-security"];
+        assert_eq!(section["key-mgmt"], Value::from(key_mgmt));
+        assert_eq!(section.get("psk"), password.map(Value::from).as_ref());
+        assert!(!s.contains_key("802-1x"));
+    }
+    assert_eq!(WifiSecurity::Psk("short").validate(), Err(FAILED_PSK_LENGTH));
+    for key_mgmt in [KeyMgmt::Enterprise, KeyMgmt::EnterpriseSuiteB] {
+        assert!(WifiSecurity::personal(key_mgmt, "unused").is_err());
+    }
+}
+
+#[test]
+fn enterprise_fallback_preserves_tls_only_security() {
+    let login = login(EapMethod::Tls, "");
+    let enterprise = EnterpriseSettings { login: &login, tls_only: true };
+    let hidden = enterprise.wifi(b"eduroam", None).into_settings();
+    assert_eq!(hidden["802-11-wireless"]["hidden"], Value::from(true));
+    assert_eq!(hidden["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap-suite-b-192"));
+    assert!(!hidden["802-11-wireless-security"].contains_key("psk"));
+    assert!(!hidden["802-1x"].contains_key("password"));
+    let seen = enterprise.wifi(b"eduroam", Some(KeyMgmt::Enterprise)).into_settings();
+    assert_eq!(seen["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
+    assert!(!seen["802-11-wireless"].contains_key("hidden"));
 }
 
 #[test]

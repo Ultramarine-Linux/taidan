@@ -215,26 +215,6 @@ impl KeyMgmt {
         }
     }
 
-    pub(super) fn security_section(
-        self,
-        password: &str,
-    ) -> Option<HashMap<&'static str, Value<'_>>> {
-        let key_mgmt = match self {
-            Self::Psk => "wpa-psk",
-            Self::Sae => "sae",
-            Self::Owe => "owe",
-            Self::Enterprise => "wpa-eap",
-            // `wpa-eap` only tries Suite-B-192 with PMF required, which `wpa-eap-suite-b-192` turns on
-            Self::EnterpriseSuiteB => "wpa-eap-suite-b-192",
-            Self::Open | Self::Wep => return None,
-        };
-        let mut section = HashMap::from([("key-mgmt", Value::from(key_mgmt))]);
-        if matches!(self, Self::Psk | Self::Sae) {
-            section.insert("psk", password.into());
-        }
-        Some(section)
-    }
-
     pub(super) fn check_password(self, password: &str) -> Result<(), Failure> {
         let valid = match password.len() {
             8..=63 => true,

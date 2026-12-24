@@ -10,7 +10,7 @@ use super::nm::{
     self, ACTIVE_STATE_ACTIVATED, ACTIVE_STATE_DEACTIVATED, DEVICE_STATE_FAILED, FAILED,
     FAILED_SECRETS, FAILED_TIMEOUT, Failure, KeyMgmt, REASONS_BAD_SECRETS,
 };
-use super::settings::{IpConfig, WIRED_8021X_ID, enterprise_settings, wifi_settings};
+use super::settings::{EnterpriseSettings, IpConfig, WIRED_8021X_ID, WifiSecurity, WifiSettings};
 use super::state::Nm;
 use super::{Dialog, PAGE_VISIT, POLL_ON_PAGE, Visit};
 
@@ -82,33 +82,6 @@ impl Nm {
         Err(if REASONS_BAD_SECRETS.contains(&reason) { FAILED_SECRETS } else { FAILED })
     }
 
-    pub(super) fn add_and_connect(
-        &mut self,
-        ssid: &[u8],
-        mut settings: nm::ConnSettings<'_>,
-    ) -> Result<(), Failure> {
-        let dev = self.wifi_device_for(ssid).ok_or(FAILED)?;
-        let old = self.known().remove(ssid).unwrap_or_default();
-        let was_active = self.active_on(&dev).filter(|active| old.contains(active));
-        let ip = self.pending_ip.get(ssid).cloned().or_else(|| {
-            let mut ordered = was_active.iter().chain(&old);
-            ordered.find_map(|path| {
-                let old = self.settings_of(path)?;
-                Some(IpConfig::from_settings(&old)).filter(|ip| *ip != IpConfig::default())
-            })
-        });
-        if let Some(ip) = ip {
-            for (name, values) in ip.sections() {
-                settings.entry(name).or_default().extend(values);
-            }
-        }
-        let res = self.replace(&dev, settings, old, was_active);
-        if res.is_ok() {
-            self.pending_ip.remove(ssid);
-        }
-        res
-    }
-
     pub(super) fn replace(
         &mut self,
         dev: &ObjectPath<'_>,
@@ -153,7 +126,8 @@ impl Nm {
         self.wait(&active, dev, watch)
     }
 
-    pub(super) fn connect(&mut self, name: &str, password: &str) -> Result<(), Failure> {
+    /// Reuse a saved profile when no new secret is supplied, otherwise resolve Wi-Fi settings.
+    fn connect_known(&mut self, name: &str, password: &str) -> Result<(), Failure> {
         let ssid = self.ssid_of(name);
         let dev = self.wifi_device_for(&ssid).ok_or(FAILED)?;
         let saved = self.known_one(&ssid);
@@ -170,24 +144,18 @@ impl Nm {
                 FAILED
             })?,
         };
-        self.connect_with(&ssid, name, key_mgmt, hidden, password)
-    }
-
-    pub(super) fn connect_with(
-        &mut self,
-        ssid: &[u8],
-        name: &str,
-        key_mgmt: KeyMgmt,
-        hidden: bool,
-        password: &str,
-    ) -> Result<(), Failure> {
-        key_mgmt.check_password(password)?;
-        self.add_and_connect(ssid, wifi_settings(ssid, name, key_mgmt, password, hidden))
+        WifiSettings {
+            ssid: &ssid,
+            name,
+            hidden,
+            security: WifiSecurity::personal(key_mgmt, password)?,
+        }
+        .connect(self)
     }
 
     pub(super) fn connect_and_report(&mut self, ssid: String, password: &str, visit: Visit) {
         self.start_connecting(&ssid);
-        let res = self.connect(&ssid, password);
+        let res = self.connect_known(&ssid, password);
         let security = self.ap_named(&ssid).map(|ap| ap.key_mgmt.security());
         // on an open network a supplicant disconnect means something else, like a MAC filter
         let failure = match res {
@@ -210,7 +178,9 @@ impl Nm {
         visit: Visit,
     ) {
         self.start_connecting(ssid);
-        let res = self.connect_with(ssid.as_bytes(), ssid, key_mgmt, true, password);
+        let res = WifiSecurity::personal(key_mgmt, password).and_then(|security| {
+            WifiSettings { ssid: ssid.as_bytes(), name: ssid, hidden: true, security }.connect(self)
+        });
         self.report(Dialog::Hidden, visit, res);
     }
 
@@ -227,41 +197,63 @@ impl Nm {
             self.start_connecting(&login.ssid);
         }
         let res = install_certs(&mut login).and_then(|certs| {
-            let res = if login.wired {
-                self.connect_wired_8021x(&login)
-            } else {
-                self.connect_wifi_8021x(&login, tls_only)
-            };
+            let res = EnterpriseSettings { login: &login, tls_only }.connect(self);
             certs.finish(res.is_ok());
             res
         });
         self.report(Dialog::Enterprise, visit, res);
     }
+}
 
-    pub(super) fn connect_wifi_8021x(
-        &mut self,
-        login: &EnterpriseLogin,
-        tls_only: bool,
-    ) -> Result<(), Failure> {
-        let ssid = self.ssid_of(&login.ssid);
-        let (key_mgmt, hidden) = match self.seen_key_mgmt.get(&ssid) {
-            Some(&key_mgmt) => (key_mgmt, false),
-            None if tls_only => (KeyMgmt::EnterpriseSuiteB, true),
-            None => (KeyMgmt::Enterprise, true),
-        };
-        self.add_and_connect(&ssid, enterprise_settings(login, &ssid, hidden, key_mgmt))
+impl WifiSettings<'_> {
+    /// Connect a Wi-Fi profile, preserving IP settings until replacement succeeds.
+    pub(super) fn connect(self, nm: &mut Nm) -> Result<(), Failure> {
+        self.security.validate()?;
+        let ssid = self.ssid;
+        let mut settings = self.into_settings();
+        let dev = nm.wifi_device_for(ssid).ok_or(FAILED)?;
+        let old = nm.known().remove(ssid).unwrap_or_default();
+        let was_active = nm.active_on(&dev).filter(|active| old.contains(active));
+        let ip = nm.pending_ip.get(ssid).cloned().or_else(|| {
+            let mut ordered = was_active.iter().chain(&old);
+            ordered.find_map(|path| {
+                let old = nm.settings_of(path)?;
+                Some(IpConfig::from_settings(&old)).filter(|ip| *ip != IpConfig::default())
+            })
+        });
+        if let Some(ip) = ip {
+            for (name, values) in ip.sections() {
+                settings.entry(name).or_default().extend(values);
+            }
+        }
+        let res = nm.replace(&dev, settings, old, was_active);
+        if res.is_ok() {
+            nm.pending_ip.remove(ssid);
+        }
+        res
+    }
+}
+
+impl EnterpriseSettings<'_> {
+    /// Connect with EAP credentials over Wi-Fi or wired Ethernet.
+    pub(super) fn connect(self, nm: &mut Nm) -> Result<(), Failure> {
+        if self.login.wired {
+            return self.connect_wired(nm);
+        }
+        let ssid = nm.ssid_of(&self.login.ssid);
+        self.wifi(&ssid, nm.seen_key_mgmt.get(&ssid).copied()).connect(nm)
     }
 
-    pub(super) fn connect_wired_8021x(&mut self, login: &EnterpriseLogin) -> Result<(), Failure> {
-        let dev = self.ethernet_device().ok_or(FAILED)?;
-        let old = (self.saved().into_iter())
+    /// Replace only Taidan's wired 802.1X profiles, retaining rollback behavior.
+    fn connect_wired(&self, nm: &mut Nm) -> Result<(), Failure> {
+        let dev = nm.ethernet_device().ok_or(FAILED)?;
+        let old = (nm.saved().into_iter())
             .filter(|path| {
-                (self.settings_of(path))
+                (nm.settings_of(path))
                     .is_some_and(|s| s.str("connection", "id") == Some(WIRED_8021X_ID))
             })
             .collect::<Vec<_>>();
-        let was_active = self.active_on(&dev).filter(|active| old.contains(active));
-        let settings = enterprise_settings(login, &[], false, KeyMgmt::Enterprise);
-        self.replace(&dev, settings, old, was_active)
+        let was_active = nm.active_on(&dev).filter(|active| old.contains(active));
+        nm.replace(&dev, self.wired(), old, was_active)
     }
 }

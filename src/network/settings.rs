@@ -6,28 +6,94 @@ use zbus::zvariant::{OwnedValue, Value};
 use crate::ui::{CaSource, EapMethod, EnterpriseLogin, IpSettings};
 
 use super::Failure;
-use super::nm::{self, KeyMgmt, NmSettings, SECRET_FLAG_NOT_REQUIRED};
+use super::nm::{self, FAILED, KeyMgmt, NmSettings, SECRET_FLAG_NOT_REQUIRED};
 
-pub(super) fn wifi_settings<'a>(
-    ssid: &[u8],
-    name: &'a str,
-    key_mgmt: KeyMgmt,
-    password: &'a str,
-    hidden: bool,
-) -> nm::ConnSettings<'a> {
-    let mut wifi =
-        HashMap::from([("ssid", Value::from(ssid.to_vec())), ("mode", "infrastructure".into())]);
-    if hidden {
-        wifi.insert("hidden", true.into());
+/// Authentication for a Wi-Fi profile; only personal networks carry a shared password.
+pub(super) enum WifiSecurity<'a> {
+    Open,
+    Owe,
+    Wep,
+    Psk(&'a str),
+    Sae(&'a str),
+    Enterprise(&'a EnterpriseLogin),
+    EnterpriseSuiteB(&'a EnterpriseLogin),
+}
+
+impl<'a> WifiSecurity<'a> {
+    /// Select non-enterprise authentication from an access point or hidden-network dialog.
+    pub(super) const fn personal(key_mgmt: KeyMgmt, password: &'a str) -> Result<Self, Failure> {
+        match key_mgmt {
+            KeyMgmt::Open => Ok(Self::Open),
+            KeyMgmt::Owe => Ok(Self::Owe),
+            KeyMgmt::Wep => Ok(Self::Wep),
+            KeyMgmt::Psk => Ok(Self::Psk(password)),
+            KeyMgmt::Sae => Ok(Self::Sae(password)),
+            KeyMgmt::Enterprise | KeyMgmt::EnterpriseSuiteB => Err(FAILED),
+        }
     }
-    let mut settings = HashMap::from([
-        ("connection", HashMap::from([("id", name.into()), ("type", "802-11-wireless".into())])),
-        ("802-11-wireless", wifi),
-    ]);
-    settings.extend(
-        key_mgmt.security_section(password).map(|section| ("802-11-wireless-security", section)),
-    );
-    settings
+
+    /// Validate shared passwords without treating EAP credentials as a Wi-Fi PSK.
+    pub(super) fn validate(&self) -> Result<(), Failure> {
+        match self {
+            Self::Psk(password) => KeyMgmt::Psk.check_password(password),
+            Self::Sae(password) => KeyMgmt::Sae.check_password(password),
+            _ => Ok(()),
+        }
+    }
+
+    /// Build the wireless security section, omitting it for open and unsupported WEP profiles.
+    fn section(&self) -> Option<HashMap<&'static str, Value<'a>>> {
+        let key_mgmt = match self {
+            Self::Psk(_) => "wpa-psk",
+            Self::Sae(_) => "sae",
+            Self::Owe => "owe",
+            Self::Enterprise(_) => "wpa-eap",
+            // This key management setting enables mandatory PMF for Suite-B-192.
+            Self::EnterpriseSuiteB(_) => "wpa-eap-suite-b-192",
+            Self::Open | Self::Wep => return None,
+        };
+        let mut section = HashMap::from([("key-mgmt", Value::from(key_mgmt))]);
+        if let Self::Psk(password) | Self::Sae(password) = self {
+            section.insert("psk", Value::from(*password));
+        }
+        Some(section)
+    }
+}
+
+/// A Wi-Fi connection's raw SSID, display name, visibility, and authentication.
+pub(super) struct WifiSettings<'a> {
+    pub ssid: &'a [u8],
+    pub name: &'a str,
+    pub hidden: bool,
+    pub security: WifiSecurity<'a>,
+}
+
+impl<'a> WifiSettings<'a> {
+    /// Convert the typed profile to `NetworkManager` sections without logging credentials.
+    pub(super) fn into_settings(self) -> nm::ConnSettings<'a> {
+        let mut wifi = HashMap::from([
+            ("ssid", Value::from(self.ssid.to_vec())),
+            ("mode", "infrastructure".into()),
+        ]);
+        if self.hidden {
+            wifi.insert("hidden", true.into());
+        }
+        let mut settings = HashMap::from([
+            (
+                "connection",
+                HashMap::from([("id", self.name.into()), ("type", "802-11-wireless".into())]),
+            ),
+            ("802-11-wireless", wifi),
+        ]);
+        settings
+            .extend(self.security.section().map(|section| ("802-11-wireless-security", section)));
+        if let WifiSecurity::Enterprise(login) | WifiSecurity::EnterpriseSuiteB(login) =
+            self.security
+        {
+            settings.insert("802-1x", eap_settings(login));
+        }
+        settings
+    }
 }
 
 pub(super) fn wired_settings(id: &str, priority: Option<i32>) -> nm::ConnSettings<'_> {
@@ -43,21 +109,34 @@ pub(super) fn realm(username: &str) -> &str {
     username.rsplit_once('@').map_or("", |(_, realm)| realm.trim())
 }
 
-pub(super) fn enterprise_settings<'a>(
-    login: &'a EnterpriseLogin,
-    ssid: &[u8],
-    hidden: bool,
-    key_mgmt: KeyMgmt,
-) -> nm::ConnSettings<'a> {
-    let mut settings = if login.wired {
-        wired_settings(WIRED_8021X_ID, Some(ABOVE_DEFAULT_WIRED_PRIORITY))
-    } else {
-        let key_mgmt =
-            if key_mgmt == KeyMgmt::EnterpriseSuiteB { key_mgmt } else { KeyMgmt::Enterprise };
-        wifi_settings(ssid, &login.ssid, key_mgmt, "", hidden)
-    };
-    settings.insert("802-1x", eap_settings(login));
-    settings
+/// Enterprise credentials and the fallback security policy for an unseen access point.
+pub(super) struct EnterpriseSettings<'a> {
+    pub login: &'a EnterpriseLogin,
+    pub tls_only: bool,
+}
+
+impl EnterpriseSettings<'_> {
+    /// Use advertised security, or the TLS-only fallback for an unseen access point.
+    pub(super) fn wifi<'a>(&'a self, ssid: &'a [u8], seen: Option<KeyMgmt>) -> WifiSettings<'a> {
+        let suite_b = seen == Some(KeyMgmt::EnterpriseSuiteB) || (seen.is_none() && self.tls_only);
+        WifiSettings {
+            ssid,
+            name: &self.login.ssid,
+            hidden: seen.is_none(),
+            security: if suite_b {
+                WifiSecurity::EnterpriseSuiteB(self.login)
+            } else {
+                WifiSecurity::Enterprise(self.login)
+            },
+        }
+    }
+
+    /// Build a wired 802.1X profile with priority above ordinary wired profiles.
+    pub(super) fn wired(&self) -> nm::ConnSettings<'_> {
+        let mut settings = wired_settings(WIRED_8021X_ID, Some(ABOVE_DEFAULT_WIRED_PRIORITY));
+        settings.insert("802-1x", eap_settings(self.login));
+        settings
+    }
 }
 
 pub(super) fn cert_path(path: &str) -> Value<'static> {
