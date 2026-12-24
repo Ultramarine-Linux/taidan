@@ -1,3 +1,5 @@
+//! User commands, tweaks, package installation, proxies, and certificates.
+
 use std::path::Path;
 
 use super::{
@@ -11,10 +13,12 @@ use super::{
     write_atomic,
 };
 
+/// Root-owned storage for network certificate attempts.
 pub const CERT_DIR: &str = "/etc/pki/taidan/8021x";
 
 const TWEAKS_DIR: &str = "/usr/share/taidan/tweaks";
 
+/// Run a command as an account created by Taidan, forwarding optional stdin.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AsUser {
@@ -40,6 +44,7 @@ impl Operate for AsUser {
     }
 }
 
+/// Run a command in a homed account unlocked with the password from stdin.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AsUserHomed {
@@ -72,6 +77,7 @@ impl Operate for AsUserHomed {
     }
 }
 
+/// Enable or disable an installed tweak, passing its settings on stdin.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunTweak {
@@ -105,6 +111,7 @@ impl Operate for RunTweak {
     }
 }
 
+/// Save enabled tweaks and attempts marked as started.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordTweaks {
@@ -123,6 +130,7 @@ impl Operate for RecordTweaks {
     }
 }
 
+/// Remove the persistent tweak record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClearTweakRecord;
 
@@ -136,6 +144,7 @@ impl Operate for ClearTweakRecord {
     }
 }
 
+/// Persist the proxy supplied with this request.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProxyPersist;
 
@@ -145,6 +154,7 @@ impl Operate for ProxyPersist {
     }
 }
 
+/// Write per-repository overrides for the request's proxy.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProxyRepoOverrides;
 
@@ -157,6 +167,7 @@ impl Operate for ProxyRepoOverrides {
     }
 }
 
+/// Remove saved proxy configuration.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProxyClear;
 
@@ -167,11 +178,13 @@ impl Operate for ProxyClear {
 }
 
 impl Ctx {
+    /// Require a proxy in the current request.
     fn request_proxy(&self) -> Result<&crate::proxy::Proxy, String> {
         self.proxy.as_ref().ok_or_else(|| "the request has no proxy".to_owned())
     }
 }
 
+/// Query the latest available package names from configured repositories.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepoQuery {
@@ -195,6 +208,7 @@ impl Operate for RepoQuery {
     }
 }
 
+/// Enable a repository or add an HTTPS repository file; root callers only.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnableRepo {
@@ -229,6 +243,7 @@ impl Operate for EnableRepo {
     }
 }
 
+/// Enable a COPR repository; root callers only.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoprEnable {
@@ -250,6 +265,7 @@ impl Operate for CoprEnable {
     }
 }
 
+/// Install or download permitted extra packages with DNF.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DnfExtras {
@@ -277,6 +293,7 @@ impl Operate for DnfExtras {
     }
 }
 
+/// Replace ffmpeg-free with the full ffmpeg package.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DnfSwapFfmpeg;
 
@@ -290,6 +307,7 @@ impl Operate for DnfSwapFfmpeg {
     }
 }
 
+/// Install permitted driver packages with DNF.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DnfDrivers {
@@ -313,6 +331,7 @@ impl Operate for DnfDrivers {
     }
 }
 
+/// Layer permitted driver packages onto an rpm-ostree system.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RpmOstreeInstall {
@@ -337,6 +356,7 @@ impl Operate for RpmOstreeInstall {
     }
 }
 
+/// Download Flatpak applications or deploy previously downloaded applications.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlatpakInstall {
@@ -365,6 +385,7 @@ impl Operate for FlatpakInstall {
     }
 }
 
+/// Execute a custom shell script; root callers only.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunScript {
@@ -385,6 +406,7 @@ impl Operate for RunScript {
     }
 }
 
+/// Download an upgrade for DNF's offline transaction.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DnfUpgradeOffline;
 
@@ -398,6 +420,7 @@ impl Operate for DnfUpgradeOffline {
     }
 }
 
+/// Clear pending DNF offline transactions.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DnfOfflineClean;
 
@@ -407,6 +430,7 @@ impl Operate for DnfOfflineClean {
     }
 }
 
+/// Arm a DNF offline transaction without rebooting immediately.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DnfOfflineArm;
 
@@ -425,6 +449,7 @@ impl Operate for DnfOfflineArm {
     }
 }
 
+/// Build installed akmod modules for a specific kernel.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Akmods {
@@ -445,6 +470,7 @@ impl Operate for Akmods {
     }
 }
 
+/// Store binary certificate input in a network's setup attempt.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InstallCert {
@@ -477,6 +503,7 @@ impl Operate for InstallCert {
     }
 }
 
+/// Remove a network's certificate attempts except the optional retained attempt.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PruneCerts {
@@ -509,6 +536,7 @@ impl Operate for PruneCerts {
     }
 }
 
+/// Remove one network certificate attempt.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveCertAttempt {

@@ -1,13 +1,18 @@
+//! Argument checks shared by privileged operations.
+
+/// Report a failed check without allowing control characters into its diagnostic.
 pub(super) fn check(ok: bool, what: &str, value: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(format!("invalid {what} `{}`", value.escape_debug())) }
 }
 
+/// Accept a nonempty, bounded ASCII word with explicitly allowed punctuation.
 pub(super) fn word(s: &str, extra: &str) -> bool {
     !s.is_empty()
         && s.len() <= 255
         && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
 }
 
+/// Accept an application ID or full application ref, not a file or option.
 pub(super) fn flatpak_ref(r: &str) -> bool {
     const MIN_APP_ID_PARTS: usize = 3;
     let id = |id: &str| {
@@ -26,6 +31,7 @@ pub(super) fn flatpak_ref(r: &str) -> bool {
     }
 }
 
+/// Require a syntactically valid, non-reserved setup account name.
 pub(super) fn check_user(user: &str) -> Result<(), String> {
     match crate::passwd::username_syntax_problem(user) {
         None => Ok(()),
@@ -35,14 +41,17 @@ pub(super) fn check_user(user: &str) -> Result<(), String> {
     }
 }
 
+/// Require a full name that needs no account-database sanitization.
 pub(super) fn check_fullname(fullname: &str) -> Result<(), String> {
     check(crate::passwd::sanitize_fullname(fullname) == fullname, "full name", fullname)
 }
 
+/// Reject an operation unless its invoking caller is root.
 pub(super) fn root_only(root_caller: bool, what: &str) -> Result<(), String> {
     if root_caller { Ok(()) } else { Err(format!("{what} is only taken from root")) }
 }
 
+/// Require a command name and arguments without embedded NUL bytes.
 pub(super) fn check_argv(argv: &[String]) -> Result<(), String> {
     match argv.first() {
         None => Err("nothing to run".to_owned()),
@@ -54,18 +63,22 @@ pub(super) fn check_argv(argv: &[String]) -> Result<(), String> {
     }
 }
 
+/// Require a tweak directory name that cannot traverse paths or become an option.
 pub(super) fn check_tweak_id(id: &str) -> Result<(), String> {
     check(word(id, "._-") && !id.starts_with(['.', '-']), "tweak", id)
 }
 
+/// Require a single safe network-certificate directory name.
 pub(super) fn check_cert_dir(name: &str) -> Result<(), String> {
     check(word(name, "-") && !name.starts_with('-'), "network", name)
 }
 
+/// Require a nonempty decimal certificate-attempt identifier.
 pub(super) fn check_attempt(attempt: &str) -> Result<(), String> {
     check(word(attempt, "") && attempt.chars().all(|c| c.is_ascii_digit()), "attempt", attempt)
 }
 
+/// Check a nonempty package list for safe syntax and operation-specific permission.
 pub(super) fn check_pkgs(pkgs: &[String], allowed: impl Fn(&str) -> bool) -> Result<(), String> {
     if pkgs.is_empty() {
         return Err("no packages".to_owned());
@@ -76,6 +89,7 @@ pub(super) fn check_pkgs(pkgs: &[String], allowed: impl Fn(&str) -> bool) -> Res
     })
 }
 
+/// Recognize the language, codec, and input-method packages Taidan installs.
 pub(super) fn allowed_extra(pkg: &str) -> bool {
     use crate::i18n::I18nImf;
     let langpack = crate::steps::LANGPACK_PREFIXES

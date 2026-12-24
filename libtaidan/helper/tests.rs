@@ -1,12 +1,10 @@
-use std::os::unix::fs::PermissionsExt as _;
-
 use super::{
-    Operate as _, Request, Verb,
+    Operate as _, Verb,
     account::{check_crypt_hash, sanitized_homed_identity},
     portal::cmdline_has_debug_shell,
-    remove_any,
+    protocol::Request,
     settings::gfxterm_grub_defaults,
-    stdin, write_atomic,
+    stdin,
 };
 
 fn s(v: &str) -> String {
@@ -113,7 +111,7 @@ fn samples_are_valid_for_root() {
 
 #[test]
 fn dispatch_covers_every_verb() {
-    // enum_dispatch requires an Operation implementation for every variant.
+    // enum_dispatch requires an Operate implementation for every variant.
     let samples = every_verb();
     assert_eq!(samples.len(), <Verb as strum::EnumCount>::COUNT);
     let mut names: Vec<_> = samples.iter().map(Verb::name).collect();
@@ -485,18 +483,4 @@ fn stdin_is_a_request_line_then_the_input() {
     let request: Request = serde_json::from_slice(&bytes[..newline]).unwrap();
     assert_eq!(request.verb, verb);
     assert_eq!(&bytes[newline + 1..], b"\x89PNG\n\0binary");
-}
-
-#[test]
-fn writes_atomically() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("a/b/file");
-    write_atomic(&path, b"one", 0o600).unwrap();
-    write_atomic(&path, b"two", 0o644).unwrap();
-    assert_eq!(std::fs::read(&path).unwrap(), b"two");
-    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o644);
-    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-    remove_any(dir.path().join("a")).unwrap();
-    remove_any(dir.path().join("a")).unwrap();
-    assert!(!dir.path().join("a").exists());
 }

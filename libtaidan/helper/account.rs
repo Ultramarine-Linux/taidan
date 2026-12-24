@@ -1,3 +1,5 @@
+//! Creation, cleanup, and unlocking of accounts managed by Taidan.
+
 use std::{
     ffi::OsString,
     os::unix::fs::MetadataExt as _,
@@ -12,6 +14,7 @@ use super::{
 
 const CREATED_USER_THIS_BOOT: &str = "/run/taidan-helper/created-user";
 
+/// Record an account that the current setup attempt intends to create.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordCreated {
@@ -19,9 +22,11 @@ pub struct RecordCreated {
     pub keep_home: bool,
 }
 
+/// Remove the persistent record of the account created during setup.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClearRecord;
 
+/// Remove a recorded account from an earlier attempt, preserving its home when required.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveUser {
@@ -29,6 +34,7 @@ pub struct RemoveUser {
     pub keep_home: bool,
 }
 
+/// Create and lock a regular account using a password hash from stdin.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserAdd {
@@ -37,6 +43,7 @@ pub struct UserAdd {
     pub uid: Option<u32>,
 }
 
+/// Create a homed account using a restricted identity document from stdin.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HomedCreate {
@@ -45,24 +52,28 @@ pub struct HomedCreate {
     pub skel: Option<PathBuf>,
 }
 
+/// Install an AccountsService avatar supplied as binary input.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetAvatar {
     pub user: String,
 }
 
+/// Unlock a regular account created by Taidan.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnlockUser {
     pub user: String,
 }
 
+/// Unlock a homed account using the password supplied on stdin.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HomedUnlock {
     pub user: String,
 }
 
+/// Add an account created by Taidan to the video group.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddToVideo {
@@ -162,7 +173,7 @@ impl Operate for UserAdd {
         let Self { user, fullname, uid } = self;
         check_new_recorded(user)?;
         let hash = ctx.input_line()?;
-        check_crypt_hash(&hash)?;
+        check_crypt_hash(hash)?;
         if let Some(uid) = uid
             && crate::steps::previous_uid(user) != Some(*uid)
         {
@@ -185,6 +196,7 @@ impl Operate for UserAdd {
 }
 
 impl Ctx {
+    /// Require a canonical directory owned by the invoking user.
     fn check_caller_owned_dir(&self, dir: &Path) -> Result<(), String> {
         let meta = std::fs::symlink_metadata(dir).map_err(io(&dir.to_string_lossy()))?;
         let canonical = std::fs::canonicalize(dir).map_err(io(&dir.to_string_lossy()))?;
@@ -295,10 +307,12 @@ impl Operate for AddToVideo {
     }
 }
 
+/// Check whether the system user database contains an account.
 fn user_exists(user: &str) -> bool {
     uzers::get_user_by_name(user).is_some()
 }
 
+/// Require a recorded account name that does not yet exist.
 fn check_new_recorded(user: &str) -> Result<(), String> {
     if crate::passwd::recorded_user().as_deref() != Some(user) {
         return Err(format!("`{user}` isn't recorded, see record-created"));
@@ -309,6 +323,7 @@ fn check_new_recorded(user: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Restrict account operations to regular users recorded or created by Taidan.
 pub(super) fn check_created(user: &str) -> Result<(), String> {
     let recorded = crate::passwd::recorded_user().as_deref() == Some(user);
     let created = std::fs::read_to_string(CREATED_USER_THIS_BOOT).is_ok_and(|u| u.trim() == user);
@@ -323,12 +338,14 @@ pub(super) fn check_created(user: &str) -> Result<(), String> {
     }
 }
 
+/// Record the account created during this boot in the private runtime directory.
 fn write_created(user: &str) -> Result<(), String> {
     ensure_run_dir().map_err(io(super::RUN_DIR))?;
     write_atomic(Path::new(CREATED_USER_THIS_BOOT), format!("{user}\n").as_bytes(), 0o600)
         .map_err(io(CREATED_USER_THIS_BOOT))
 }
 
+/// Reject password hashes unsafe for a single `chpasswd` entry.
 pub(super) fn check_crypt_hash(hash: &str) -> Result<(), String> {
     if hash.starts_with('$')
         && hash.len() <= 512
@@ -340,7 +357,9 @@ pub(super) fn check_crypt_hash(hash: &str) -> Result<(), String> {
     }
 }
 
+/// Accept only a lock flag, one password, and one hash in a homed identity.
 pub(super) fn sanitized_homed_identity(input: &[u8]) -> Result<Vec<u8>, String> {
+    /// Restricted homed identity accepted from the setup client.
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Identity {
@@ -348,11 +367,13 @@ pub(super) fn sanitized_homed_identity(input: &[u8]) -> Result<Vec<u8>, String> 
         privileged: Privileged,
         locked: bool,
     }
+    /// Plaintext password used to unlock the new home.
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Secret {
         password: Vec<String>,
     }
+    /// Password hash stored in the privileged identity section.
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields, rename_all = "camelCase")]
     struct Privileged {

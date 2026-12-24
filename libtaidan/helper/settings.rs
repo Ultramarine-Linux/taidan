@@ -1,3 +1,5 @@
+//! System settings, setup completion, and boot configuration.
+
 use std::path::Path;
 
 use super::{
@@ -8,6 +10,7 @@ use super::{
 
 const POLKIT_RULE: &str = "/run/polkit-1/rules.d/100-taidan.rules";
 
+/// Installed GDM dconf profile used to detect login-screen settings support.
 pub const GDM_DCONF_PROFILE: &str = "/usr/share/dconf/profile/gdm";
 
 const GDM_SCREEN_READER: &str = "/etc/dconf/db/gdm.d/50-taidan-screen-reader";
@@ -26,6 +29,7 @@ enabled=false
 const GRUB_DEFAULTS: &str = "/etc/default/grub";
 const GRUB_CFG: &str = "/boot/grub2/grub.cfg";
 
+/// Remove setup markers and disable initial-setup reconfiguration.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MarkConfigured;
 
@@ -42,6 +46,7 @@ impl Operate for MarkConfigured {
     }
 }
 
+/// Request a system reboot.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Reboot;
 
@@ -55,6 +60,7 @@ impl Operate for Reboot {
     }
 }
 
+/// Request system power-off.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PowerOff;
 
@@ -68,6 +74,7 @@ impl Operate for PowerOff {
     }
 }
 
+/// Remove Taidan's temporary polkit rule.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DropPolkitRule;
 
@@ -81,6 +88,7 @@ impl Operate for DropPolkitRule {
     }
 }
 
+/// Set location availability through GeoClue and GNOME's system defaults.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
@@ -101,6 +109,7 @@ impl Operate for Location {
     }
 }
 
+/// Set the login-screen screen reader default when GDM supports it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GdmScreenReader {
@@ -120,6 +129,7 @@ impl Operate for GdmScreenReader {
     }
 }
 
+/// Enable network time synchronization.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EnableNtp;
 
@@ -129,6 +139,7 @@ impl Operate for EnableNtp {
     }
 }
 
+/// Select an installed system time zone.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetTimezone {
@@ -156,6 +167,7 @@ impl Operate for SetTimezone {
     }
 }
 
+/// Set either the static hostname or its human-readable form.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetHostname {
@@ -192,6 +204,7 @@ impl Operate for SetHostname {
     }
 }
 
+/// Set the system's default language locale.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetLocale {
@@ -208,6 +221,7 @@ impl Operate for SetLocale {
     }
 }
 
+/// Set system keyboard layouts, variants, and XKB options.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetX11Keymap {
@@ -228,6 +242,7 @@ impl Operate for SetX11Keymap {
     }
 }
 
+/// Install the Xorg configuration selecting NVIDIA as the primary GPU.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct NvidiaPrimaryGpu;
 
@@ -239,6 +254,7 @@ impl Operate for NvidiaPrimaryGpu {
     }
 }
 
+/// Print the kernel selected for the next boot.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DefaultKernel;
 
@@ -248,6 +264,7 @@ impl Operate for DefaultKernel {
     }
 }
 
+/// Install the chosen GRUB theme and enable graphical terminal output.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetGrubTheme {
@@ -291,6 +308,7 @@ impl Operate for SetGrubTheme {
 }
 
 impl Ctx {
+    /// Write or remove a dconf keyfile, then update the system databases.
     fn dconf_keyfile(&self, path: &str, content: Option<&str>) -> Result<i32, String> {
         if !Path::new("/usr/bin/dconf").exists() {
             return Ok(0);
@@ -307,6 +325,7 @@ impl Ctx {
     }
 }
 
+/// Enable gfxterm output and comment out an explicit GRUB theme override.
 pub(super) fn gfxterm_grub_defaults(defaults: &str) -> String {
     const GFXTERM: &str = "GRUB_TERMINAL_OUTPUT=\"gfxterm\"";
     let mut has_output = false;

@@ -1,3 +1,5 @@
+//! Captive-portal browser, debug terminal, and leftover-process cleanup.
+
 use std::{
     os::unix::fs::{FileTypeExt as _, MetadataExt as _},
     path::{Path, PathBuf},
@@ -14,6 +16,7 @@ const PORTAL_USER: &str = "taidan-portal";
 const PORTAL_DISPLAY: &str = "wayland-0";
 const PORTAL_BROWSER: &str = "/usr/bin/cog";
 
+/// Open a root terminal only when the boot command line enables debugging.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DebugShell {
@@ -40,6 +43,7 @@ impl Operate for DebugShell {
     }
 }
 
+/// Start a restricted portal browser using the caller's Wayland socket.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StartPortal {
@@ -107,6 +111,7 @@ impl Operate for StartPortal {
     }
 }
 
+/// Stop the portal browser's systemd unit.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StopPortal;
 
@@ -120,6 +125,7 @@ impl Operate for StopPortal {
     }
 }
 
+/// Send SIGTERM to other root processes in the helper's cgroup.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KillLeftovers;
 
@@ -133,6 +139,7 @@ impl Operate for KillLeftovers {
     }
 }
 
+/// Send SIGKILL to other root processes in the helper's cgroup.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KillLeftoversNow;
 
@@ -147,6 +154,7 @@ impl Operate for KillLeftoversNow {
 }
 
 impl Ctx {
+    /// Signal root-owned cgroup peers, excluding the current helper process.
     fn kill_leftovers(&self, signal: &str) -> Result<i32, String> {
         // `pkexec` keeps the helper in the caller's cgroup
         let cgroup =
@@ -169,7 +177,7 @@ impl Ctx {
     }
 }
 
-// GLib's libproxy resolver reads `http_proxy` and friends, GNOME's would follow its own settings
+/// Write a private systemd environment file selecting GLib's libproxy resolver.
 fn write_portal_proxy_env(proxy: &crate::proxy::Proxy) -> std::io::Result<PathBuf> {
     let mut vars = String::new();
     for (key, value) in proxy.vars().into_iter().chain([("GIO_USE_PROXY_RESOLVER", "libproxy")]) {
@@ -180,12 +188,14 @@ fn write_portal_proxy_env(proxy: &crate::proxy::Proxy) -> std::io::Result<PathBu
     Ok(file)
 }
 
+/// Escape backslashes and quotes inside a systemd environment-file value.
 fn systemd_quote(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 const DEBUG_SHELL_SCRIPT: &str = "echo 'Taidan has detected Alt+Shift+T. A terminal with superuser privilege is opened for debugging purposes. Only proceed if you know what you are doing, OTHERWISE YOU MAY RISK DATA LOSS OR CAUSE DAMAGES TO YOUR DEVICE. To exit the terminal, press Ctrl+D.' && sh";
 
+/// Recognize an enabled `taidan.debug_shell` boot command-line flag.
 #[must_use]
 pub fn cmdline_has_debug_shell(cmdline: &str) -> bool {
     cmdline.split_ascii_whitespace().any(|arg| match arg.split_once('=') {
