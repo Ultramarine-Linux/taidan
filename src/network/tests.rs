@@ -1,0 +1,320 @@
+use super::browse::{cert_name, is_pkcs12, list_dir};
+use super::hostname::{derive_hostname, device_hostname};
+use super::nm::{
+    self, AP_FLAGS_PRIVACY, AP_SEC_KEY_MGMT_802_1X, AP_SEC_KEY_MGMT_EAP_SUITE_B_192,
+    AP_SEC_KEY_MGMT_OWE, AP_SEC_KEY_MGMT_PSK, AP_SEC_KEY_MGMT_SAE, FAILED_PSK_LENGTH, KeyMgmt,
+    NmSettings, SECRET_FLAG_NOT_REQUIRED,
+};
+use super::settings::{
+    ABOVE_DEFAULT_WIRED_PRIORITY, IpConfig, eap_settings, enterprise_settings, realm,
+    wifi_settings, wired_settings,
+};
+use super::sync_model;
+
+use slint::Model as _;
+use zbus::zvariant::{OwnedValue, Value};
+
+use crate::ui::{CaSource, EapMethod, EnterpriseLogin, IpSettings};
+
+#[test]
+fn key_mgmt_merges_across_bands() {
+    let psk = KeyMgmt::from_flags(AP_FLAGS_PRIVACY, 0, AP_SEC_KEY_MGMT_PSK);
+    let sae = KeyMgmt::from_flags(AP_FLAGS_PRIVACY, 0, AP_SEC_KEY_MGMT_SAE);
+    assert_eq!(sae.min(psk), KeyMgmt::Psk);
+    assert_eq!(psk.min(sae), KeyMgmt::Psk);
+    assert_eq!(sae.min(sae), KeyMgmt::Sae);
+    for (a, b) in [
+        (AP_SEC_KEY_MGMT_OWE, 0),
+        (AP_SEC_KEY_MGMT_SAE, AP_SEC_KEY_MGMT_OWE),
+        (AP_SEC_KEY_MGMT_802_1X, AP_SEC_KEY_MGMT_PSK),
+        (AP_SEC_KEY_MGMT_EAP_SUITE_B_192, AP_SEC_KEY_MGMT_SAE),
+    ] {
+        let one = KeyMgmt::from_flags(AP_FLAGS_PRIVACY, 0, a | b);
+        let merged = KeyMgmt::from_flags(AP_FLAGS_PRIVACY, 0, a).min(KeyMgmt::from_flags(0, 0, b));
+        assert_eq!(merged, one, "{a:#x} {b:#x}");
+    }
+    assert_eq!(KeyMgmt::Open.min(KeyMgmt::Wep), KeyMgmt::Wep);
+}
+
+#[test]
+fn hostnames() {
+    assert_eq!(derive_hostname("Jane's Laptop"), "janes-laptop");
+    assert_eq!(derive_hostname("  -- My  PC 2! "), "my-pc-2");
+    assert_eq!(derive_hostname("ノートパソコン"), "");
+    assert_eq!(device_hostname("Jane's Laptop", "jane"), "janes-laptop");
+    assert_eq!(device_hostname("ノートパソコン", "taro"), "taro-pc");
+    assert_eq!(device_hostname("ノートパソコン", "taro_y"), "taro-y-pc");
+    assert_eq!(device_hostname("  ", "taro"), "");
+    assert_eq!(device_hostname("ノートパソコン", ""), "");
+}
+
+#[test]
+fn cert_names_are_unique() {
+    assert_eq!(cert_name(true, "ignored"), "wired");
+    assert_eq!(cert_name(false, "Home"), "home-486f6d65");
+    assert_ne!(cert_name(false, "Café"), cert_name(false, "Caf"));
+    assert_ne!(cert_name(false, "東京"), cert_name(false, "大阪"));
+    assert_eq!(cert_name(false, "東京"), "wifi-e69db1e4baac");
+}
+
+#[test]
+fn hidden_wifi_settings() {
+    let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", false);
+    assert!(!s["802-11-wireless"].contains_key("hidden"));
+    let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", true);
+    assert_eq!(s["802-11-wireless"]["hidden"], Value::from(true));
+    assert_eq!(s["802-11-wireless-security"]["key-mgmt"], Value::from("sae"));
+    assert_eq!(s["802-11-wireless-security"]["psk"], Value::from("hunter22"));
+    let s = wifi_settings(b"Cafe", "Cafe", KeyMgmt::Open, "", true);
+    assert!(!s.contains_key("802-11-wireless-security"));
+}
+
+#[test]
+fn non_utf8_ssid_kept_as_bytes() {
+    let ssid = b"Caf\xe9";
+    let name = String::from_utf8_lossy(ssid).into_owned();
+    let s = wifi_settings(ssid, &name, KeyMgmt::Psk, "hunter22", false);
+    assert_eq!(s["802-11-wireless"]["ssid"], Value::from(ssid.to_vec()));
+    assert_eq!(s["connection"]["id"], Value::from("Caf\u{fffd}"));
+}
+
+fn owned(settings: nm::ConnSettings<'_>) -> NmSettings {
+    NmSettings(
+        settings
+            .into_iter()
+            .map(|(name, values)| {
+                let values = values
+                    .into_iter()
+                    .map(|(k, v)| (k.to_owned(), OwnedValue::try_from(v).unwrap()))
+                    .collect();
+                (name.to_owned(), values)
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn security_of_saved_connections() {
+    let s = wifi_settings(b"Home", "Home", KeyMgmt::Sae, "hunter22", true);
+    assert_eq!(owned(s).security(), Some((KeyMgmt::Sae, true)));
+    let s = wifi_settings(b"Cafe", "Cafe", KeyMgmt::Open, "", false);
+    assert_eq!(owned(s).security(), Some((KeyMgmt::Open, false)));
+    let s = wifi_settings(b"Lab", "Lab", KeyMgmt::Enterprise, "", false);
+    assert_eq!(owned(s).security(), None);
+}
+
+#[test]
+fn realms() {
+    assert_eq!(realm("jane@uni.example.edu"), "uni.example.edu");
+    assert_eq!(realm("jane"), "");
+}
+
+#[test]
+fn key_mgmt_from_flags() {
+    assert_eq!(KeyMgmt::from_flags(0, 0, 0), KeyMgmt::Open);
+    assert_eq!(KeyMgmt::from_flags(1, 0, 0), KeyMgmt::Wep);
+    assert_eq!(KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_PSK | AP_SEC_KEY_MGMT_SAE), KeyMgmt::Psk);
+    assert_eq!(KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_SAE), KeyMgmt::Sae);
+    assert_eq!(KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_802_1X), KeyMgmt::Enterprise);
+    assert_eq!(
+        KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_802_1X | AP_SEC_KEY_MGMT_EAP_SUITE_B_192),
+        KeyMgmt::Enterprise
+    );
+    assert_eq!(
+        KeyMgmt::from_flags(1, 0, AP_SEC_KEY_MGMT_EAP_SUITE_B_192),
+        KeyMgmt::EnterpriseSuiteB
+    );
+}
+
+fn ip(manual: bool, address: &str, gateway: &str, dns: &str) -> IpSettings {
+    IpSettings { manual, address: address.into(), gateway: gateway.into(), dns: dns.into() }
+}
+
+#[test]
+fn ip_parse_errors() {
+    assert_eq!(IpConfig::parse(&ip(false, "", "", "")), Ok(IpConfig::default()));
+    assert_eq!(
+        IpConfig::parse(&ip(false, "", "", "1.1.1.1, nope")),
+        Err("page-internet-ip-error-dns")
+    );
+    assert_eq!(
+        IpConfig::parse(&ip(true, "10.0.0.5/40", "", "1.1.1.1")),
+        Err("page-internet-ip-error-address")
+    );
+    assert_eq!(
+        IpConfig::parse(&ip(true, "10.0.0.5", "x", "1.1.1.1")),
+        Err("page-internet-ip-error-gateway")
+    );
+    assert_eq!(
+        IpConfig::parse(&ip(true, "10.0.0.5", "", "")),
+        Err("page-internet-ip-error-dns-needed")
+    );
+}
+
+#[test]
+fn ip_round_trips_through_nm_settings() {
+    let typed = ip(true, "192.168.1.20/24", "192.168.1.1", "1.1.1.1 2606:4700:4700::1111");
+    let cfg = IpConfig::parse(&typed).unwrap();
+    assert_eq!(IpConfig::from_settings(&owned(cfg.sections().into())), cfg);
+    let shown = cfg.display();
+    assert_eq!(shown.address, "192.168.1.20/24");
+    assert_eq!(shown.dns, "1.1.1.1, 2606:4700:4700::1111");
+    let dhcp = IpConfig::parse(&ip(false, "", "", "9.9.9.9")).unwrap();
+    assert_eq!(dhcp.sections()[0].1["ignore-auto-dns"], Value::from(true));
+    assert_eq!(dhcp.sections()[0].1["method"], Value::from("auto"));
+}
+
+fn login(method: EapMethod, inner: &str) -> EnterpriseLogin {
+    EnterpriseLogin {
+        wired: false,
+        ssid: "eduroam".into(),
+        method,
+        inner: inner.into(),
+        username: "jane@uni.example.edu".into(),
+        password: "pw".into(),
+        anonymous_identity: "anonymous@uni.example.edu".into(),
+        ca: CaSource::System,
+        ca_cert: "".into(),
+        domain: "uni.example.edu".into(),
+        peap_version: 0,
+        client_cert: "".into(),
+        private_key: "".into(),
+        private_key_password: "".into(),
+        fast_provisioning: 0,
+        pac_file: "".into(),
+    }
+}
+
+#[test]
+fn enterprise_settings_verify_server() {
+    let login = login(EapMethod::Peap, "mschapv2");
+    let s = enterprise_settings(&login, b"eduroam", false, KeyMgmt::Enterprise);
+    let x = &s["802-1x"];
+    assert_eq!(x["eap"], Value::from(vec!["peap"]));
+    assert_eq!(x["phase2-auth"], Value::from("mschapv2"));
+    assert_eq!(x["anonymous-identity"], Value::from("anonymous@uni.example.edu"));
+    assert_eq!(x["domain-suffix-match"], Value::from("uni.example.edu"));
+    assert_eq!(x["system-ca-certs"], Value::from(true));
+    assert!(!x.contains_key("phase1-peapver"));
+    assert!(!s["802-11-wireless"].contains_key("hidden"));
+    assert_eq!(s["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
+    let suite_b = enterprise_settings(&login, b"eduroam", false, KeyMgmt::EnterpriseSuiteB);
+    assert_eq!(suite_b["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap-suite-b-192"));
+    let hidden = enterprise_settings(&login, b"eduroam", true, KeyMgmt::Enterprise);
+    assert_eq!(hidden["802-11-wireless"]["hidden"], Value::from(true));
+    let psk = enterprise_settings(&login, b"x", false, KeyMgmt::Psk);
+    assert_eq!(psk["802-11-wireless-security"]["key-mgmt"], Value::from("wpa-eap"));
+    let wired = EnterpriseLogin { wired: true, ..login };
+    let s = enterprise_settings(&wired, &[], false, KeyMgmt::Enterprise);
+    assert_eq!(s["connection"]["type"], Value::from("802-3-ethernet"));
+    assert!(!s.contains_key("802-11-wireless-security"));
+    assert_eq!(s["connection"]["autoconnect-priority"], Value::from(ABOVE_DEFAULT_WIRED_PRIORITY));
+    let plain = wired_settings("Wired connection", None);
+    assert!(!plain["connection"].contains_key("autoconnect-priority"));
+}
+
+#[test]
+fn ttls_inner_over_eap_or_not() {
+    let l = login(EapMethod::Ttls, "mschapv2");
+    let x = eap_settings(&l);
+    assert_eq!(x["phase2-autheap"], Value::from("mschapv2"));
+    assert!(!x.contains_key("phase2-auth"));
+    let l = login(EapMethod::Ttls, "mschapv2-plain");
+    let x = eap_settings(&l);
+    assert_eq!(x["phase2-auth"], Value::from("mschapv2"));
+    let l = login(EapMethod::Ttls, "pap");
+    let x = eap_settings(&l);
+    assert_eq!(x["phase2-auth"], Value::from("pap"));
+}
+
+#[test]
+fn peap_version_and_ca_file() {
+    let mut l = login(EapMethod::Peap, "gtc");
+    l.peap_version = 2;
+    l.ca = CaSource::File;
+    l.ca_cert = "/etc/pki/taidan/8021x/x-ca.pem".into();
+    let x = eap_settings(&l);
+    assert_eq!(x["phase1-peapver"], Value::from("1"));
+    assert_eq!(x["ca-cert"], Value::from(b"file:///etc/pki/taidan/8021x/x-ca.pem\0".to_vec()));
+    assert!(!x.contains_key("system-ca-certs"));
+    l.ca = CaSource::None;
+    let x = eap_settings(&l);
+    assert!(!x.contains_key("domain-suffix-match"));
+}
+
+#[test]
+fn psk_length_is_checked() {
+    assert_eq!(KeyMgmt::Psk.check_password("short"), Err(FAILED_PSK_LENGTH));
+    assert_eq!(KeyMgmt::Psk.check_password("12345678"), Ok(()));
+    assert_eq!(KeyMgmt::Psk.check_password(&"a".repeat(64)), Ok(()));
+    assert_eq!(KeyMgmt::Psk.check_password(&"g".repeat(64)), Err(FAILED_PSK_LENGTH));
+    assert_eq!(KeyMgmt::Psk.check_password(&"a".repeat(65)), Err(FAILED_PSK_LENGTH));
+    assert_eq!(KeyMgmt::Sae.check_password("short"), Ok(()));
+    assert_eq!(KeyMgmt::Open.check_password(""), Ok(()));
+}
+
+#[test]
+fn sync_model_keeps_rows() {
+    let model = slint::VecModel::from(vec![(1, 'a'), (2, 'b'), (3, 'c')]);
+    sync_model(&model, vec![(3, 'C'), (1, 'a'), (4, 'd')], |r| r.0);
+    assert_eq!(model.iter().collect::<Vec<_>>(), [(3, 'C'), (1, 'a'), (4, 'd')]);
+    sync_model(&model, vec![], |r| r.0);
+    assert_eq!(model.row_count(), 0);
+    sync_model(&model, vec![(5, 'e'), (6, 'f')], |r| r.0);
+    assert_eq!(model.iter().collect::<Vec<_>>(), [(5, 'e'), (6, 'f')]);
+}
+
+#[test]
+fn tls_uses_certs_not_password() {
+    let mut l = login(EapMethod::Tls, "");
+    l.client_cert = "/c/me.p12".into();
+    l.private_key_password = "secret".into();
+    let x = eap_settings(&l);
+    assert!(!x.contains_key("password"));
+    assert!(!x.contains_key("anonymous-identity"));
+    assert_eq!(x["client-cert"], x["private-key"]);
+    assert_eq!(x["private-key-password"], Value::from("secret"));
+    assert!(!x.contains_key("private-key-password-flags"));
+    assert!(is_pkcs12("/c/ME.PFX"));
+    assert!(!is_pkcs12("/c/me.pem"));
+}
+
+#[test]
+fn tls_unencrypted_key_needs_no_password() {
+    let mut l = login(EapMethod::Tls, "");
+    l.client_cert = "/c/me.pem".into();
+    l.private_key = "/c/me.key".into();
+    let x = eap_settings(&l);
+    assert!(!x.contains_key("private-key-password"));
+    assert_eq!(x["private-key-password-flags"], Value::from(SECRET_FLAG_NOT_REQUIRED));
+}
+
+#[test]
+fn fast_and_simple_methods() {
+    let mut l = login(EapMethod::Fast, "gtc");
+    l.fast_provisioning = 3;
+    let x = eap_settings(&l);
+    assert_eq!(x["phase1-fast-provisioning"], Value::from("3"));
+    assert_eq!(x["phase2-auth"], Value::from("gtc"));
+    assert!(!x.contains_key("system-ca-certs"));
+    for method in [EapMethod::Pwd, EapMethod::Leap, EapMethod::Md5] {
+        let l = login(method, "");
+        let x = eap_settings(&l);
+        assert_eq!(x.len(), 3, "{method:?}: eap, identity, password");
+    }
+}
+
+#[test]
+fn lists_folders_then_certificates() {
+    let dir = std::env::temp_dir().join(format!("taidan-browse-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("Sub")).unwrap();
+    for f in ["b.pem", "A.p12", "notes.txt", ".hidden.pem", "x.pac"] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let names =
+        |pac, all| list_dir(&dir, pac, all).iter().map(|e| e.name.to_string()).collect::<Vec<_>>();
+    assert_eq!(names(false, false), ["Sub", "A.p12", "b.pem"]);
+    assert_eq!(names(true, false), ["Sub", "x.pac"]);
+    assert_eq!(names(false, true), ["Sub", "A.p12", "b.pem", "notes.txt", "x.pac"]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
