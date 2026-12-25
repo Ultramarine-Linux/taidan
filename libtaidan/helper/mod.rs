@@ -1,36 +1,42 @@
 //! Typed privileged operations and the helper's public client interface.
 
 mod account;
+mod certs;
 mod client;
-mod compute;
 mod context;
 mod fs;
+mod packages;
 mod portal;
 mod protocol;
+mod proxy;
 mod server;
 mod settings;
+mod tweaks;
+mod user_command;
 mod validate;
 
 pub use account::{
     AddToVideo, ClearRecord, HomedCreate, HomedUnlock, RecordCreated, RemoveUser, SetAvatar,
     UnlockUser, UserAdd,
 };
+pub use certs::{CERT_DIR, InstallCert, PruneCerts, RemoveCertAttempt};
 pub use client::{PATH, command, std_command, stdin, stdin_with_proxy};
-pub use compute::{
-    Akmods, AsUser, AsUserHomed, CERT_DIR, ClearTweakRecord, CoprEnable, DnfDrivers, DnfExtras,
-    DnfOfflineArm, DnfOfflineClean, DnfSwapFfmpeg, DnfUpgradeOffline, EnableRepo, FlatpakInstall,
-    InstallCert, ProxyClear, ProxyPersist, ProxyRepoOverrides, PruneCerts, RecordTweaks,
-    RemoveCertAttempt, RepoQuery, RpmOstreeInstall, RunScript, RunTweak,
+pub use packages::{
+    Akmods, CoprEnable, DnfDrivers, DnfExtras, DnfOfflineArm, DnfOfflineClean, DnfSwapFfmpeg,
+    DnfUpgradeOffline, EnableRepo, FlatpakInstall, RepoQuery, RpmOstreeInstall, RunScript,
 };
 pub use portal::{
     DebugShell, KillLeftovers, KillLeftoversNow, StartPortal, StopPortal, cmdline_has_debug_shell,
 };
+pub use proxy::{ProxyClear, ProxyPersist, ProxyRepoOverrides};
 pub use server::main;
 pub use settings::{
     DefaultKernel, DropPolkitRule, EnableNtp, GDM_DCONF_PROFILE, GdmScreenReader, Location,
     MarkConfigured, NvidiaPrimaryGpu, PowerOff, Reboot, SetGrubTheme, SetHostname, SetLocale,
     SetTimezone, SetX11Keymap,
 };
+pub use tweaks::{ClearTweakRecord, RecordTweaks, RunTweak};
+pub use user_command::{AsUser, AsUserHomed};
 
 use context::{Ctx, ExitCode, exited_0, io};
 use fs::{RUN_DIR, ensure_run_dir, is_real_dir};

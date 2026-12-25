@@ -1,17 +1,18 @@
 use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, StreamExt as _};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath};
+use zbus::zvariant::ObjectPath;
 
 use crate::ui::{EnterpriseLogin, Security};
 
-use super::browse::install_certs;
+use super::certs::install_certs;
 use super::nm::{
     self, ACTIVE_STATE_ACTIVATED, ACTIVE_STATE_DEACTIVATED, DEVICE_STATE_FAILED, FAILED,
     FAILED_SECRETS, FAILED_TIMEOUT, Failure, KeyMgmt, REASONS_BAD_SECRETS,
 };
 use super::settings::{EnterpriseSettings, IpConfig, WIRED_8021X_ID, WifiSecurity, WifiSettings};
 use super::state::Nm;
+use super::transaction::ConnectionPlan;
 use super::{Dialog, PAGE_VISIT, POLL_ON_PAGE, Visit};
 
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(45);
@@ -80,36 +81,6 @@ impl Nm {
         }
         tracing::warn!(reason, "connection failed");
         Err(if REASONS_BAD_SECRETS.contains(&reason) { FAILED_SECRETS } else { FAILED })
-    }
-
-    pub(super) fn replace(
-        &mut self,
-        dev: &ObjectPath<'_>,
-        settings: nm::ConnSettings<'_>,
-        old: Vec<OwnedObjectPath>,
-        was_active: Option<OwnedObjectPath>,
-    ) -> Result<(), Failure> {
-        let root = ObjectPath::from_static_str_unchecked("/");
-        let watch = self.watch(dev);
-        let (conn, active) =
-            self.manager.add_and_activate_connection(settings, dev, &root).map_err(|e| {
-                tracing::error!(?e, "cannot add connection");
-                FAILED
-            })?;
-        let res = self.wait(&active, dev, watch);
-        if res.is_err() {
-            self.delete(&conn);
-            if let Some(old) = was_active
-                && let Err(e) = self.manager.activate_connection(&old, dev, &root)
-            {
-                tracing::warn!(?e, "cannot reactivate the previous connection");
-            }
-        } else {
-            for old in old {
-                self.delete(&old);
-            }
-        }
-        res
     }
 
     pub(super) fn activate(
@@ -198,7 +169,11 @@ impl Nm {
         }
         let res = install_certs(&mut login).and_then(|certs| {
             let res = EnterpriseSettings { login: &login, tls_only }.connect(self);
-            certs.finish(res.is_ok());
+            if res.is_ok() {
+                certs.commit();
+            } else {
+                certs.rollback();
+            }
             res
         });
         self.report(Dialog::Enterprise, visit, res);
@@ -226,7 +201,7 @@ impl WifiSettings<'_> {
                 settings.entry(name).or_default().extend(values);
             }
         }
-        let res = nm.replace(&dev, settings, old, was_active);
+        let res = ConnectionPlan { device: dev, previous: old, was_active }.connect(nm, settings);
         if res.is_ok() {
             nm.pending_ip.remove(ssid);
         }
@@ -254,6 +229,6 @@ impl EnterpriseSettings<'_> {
             })
             .collect::<Vec<_>>();
         let was_active = nm.active_on(&dev).filter(|active| old.contains(active));
-        nm.replace(&dev, self.wired(), old, was_active)
+        ConnectionPlan { device: dev, previous: old, was_active }.connect(nm, self.wired())
     }
 }

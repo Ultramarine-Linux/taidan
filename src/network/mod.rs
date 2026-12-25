@@ -9,16 +9,21 @@ use slint::{ComponentHandle as _, Model as _};
 use crate::ui::{AppWindow, EnterpriseLogin, IpSettings, NetState, Network};
 
 mod browse;
+mod certs;
 mod connect;
 mod hostname;
+mod ip;
 mod nm;
 mod portal;
+mod proxy;
 mod settings;
 mod state;
 #[cfg(test)]
 mod tests;
+mod transaction;
 
-use browse::{browse, is_pkcs12};
+use browse::browse;
+use certs::is_pkcs12;
 use hostname::device_hostname;
 use nm::{FAILED, FAILED_IP, Failure, KeyMgmt, PROXY_FAILED};
 use portal::kill_portal;
@@ -295,7 +300,7 @@ fn run_worker(ui: &slint::Weak<AppWindow>, rx: mpsc::Receiver<Cmd>) {
         match nm.next_cmd(timeout) {
             Ok(cmd) => nm.handle(cmd),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return nm.portal.close(),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return kill_portal(),
         }
         nm.publish();
     }

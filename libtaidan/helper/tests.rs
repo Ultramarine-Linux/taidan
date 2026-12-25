@@ -478,7 +478,7 @@ fn after_setup_is_narrow() {
 #[test]
 fn stdin_is_a_request_line_then_the_input() {
     let verb = super::SetAvatar { user: s("cypress") }.into();
-    let bytes = stdin(&verb, b"\x89PNG\n\0binary");
+    let bytes = stdin(&verb, b"\x89PNG\n\0binary").unwrap();
     let newline = bytes.iter().position(|&b| b == b'\n').unwrap();
     let request: Request = serde_json::from_slice(&bytes[..newline]).unwrap();
     assert_eq!(request.verb, verb);

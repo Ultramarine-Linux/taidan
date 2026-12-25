@@ -5,17 +5,16 @@ use std::time::{Duration, Instant};
 use slint::Model as _;
 use zbus::blocking::Connection;
 use zbus::proxy::{CacheProperties, Defaults};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue};
+use zbus::zvariant::{ObjectPath, OwnedObjectPath};
 
-use crate::ui::{AppWindow, IpSettings, NetState, Network, WifiNetwork};
+use crate::ui::{AppWindow, NetState, Network, WifiNetwork};
 
 use super::nm::{
     self, Ap, CONNECTIVITY_PORTAL, DEVICE_STATE_ACTIVATED, DEVICE_STATE_DISCONNECTED,
-    DEVICE_STATE_PREPARE, DEVICE_TYPE_ETHERNET, DEVICE_TYPE_WIFI, FAILED_IP, FAILED_IP_RECONNECT,
-    Failure, KeyMgmt, NmSettings, PROXY_FAILED, PROXY_INVALID,
+    DEVICE_STATE_PREPARE, DEVICE_TYPE_ETHERNET, DEVICE_TYPE_WIFI, Failure, KeyMgmt, NmSettings,
 };
 use super::portal::Portal;
-use super::settings::{IP_KEYS, IpConfig, parse_mac, wired_settings};
+use super::settings::{IpConfig, parse_mac};
 use super::{Cmd, Dialog, SCAN_RESULTS_DELAY, Visit, bars, push, sync_model};
 
 pub(super) const CHECK_URI: &str = "http://fedoraproject.org/static/hotspot.txt";
@@ -156,47 +155,6 @@ impl Nm {
         (self.manager.connectivity_check_uri().ok())
             .filter(|uri| !uri.is_empty())
             .unwrap_or_else(|| CHECK_URI.to_owned())
-    }
-
-    pub(super) fn recheck_proxy(&self, primary: String) {
-        let (ui, uri) = (self.ui.clone(), self.check_uri());
-        self.push(move |net| {
-            if net.get_proxy_checked_on().as_str() == primary {
-                return;
-            }
-            let Some(proxy) =
-                libtaidan::proxy::Proxy::new(&net.get_proxy_url(), &net.get_proxy_bypass())
-            else {
-                return;
-            };
-            std::thread::spawn(move || check_proxy_on(&ui, proxy, &uri, primary));
-        });
-    }
-
-    pub(super) fn set_proxy(&self, url: String, bypass: String, persist: bool, visit: Visit) {
-        let (uri, primary, ui) = (self.check_uri(), self.primary(), self.ui.clone());
-        std::thread::spawn(move || {
-            let res = if url.is_empty() {
-                Ok(None)
-            } else {
-                libtaidan::proxy::Proxy::new(&url, &bypass)
-                    .ok_or(PROXY_INVALID)
-                    .and_then(|proxy| check_proxy(&proxy, &uri).map(|()| Some(proxy)))
-            };
-            push(&ui, move |net| {
-                let Some(proxy) = Dialog::Proxy.report(net, visit, res) else { return };
-                let public = proxy.as_ref().map(libtaidan::proxy::Proxy::public_url);
-                net.set_proxy_public(public.unwrap_or_default().into());
-                let (url, bypass) = proxy.map_or_else(
-                    || (String::new(), DEFAULT_BYPASS.to_owned()),
-                    |p| (p.url, p.no_proxy.replace(',', ", ")),
-                );
-                net.set_proxy_checked_on(if url.is_empty() { "" } else { primary.as_str() }.into());
-                net.set_proxy_url(url.into());
-                net.set_proxy_persist(persist);
-                net.set_proxy_bypass(bypass.into());
-            });
-        });
     }
 
     pub(super) fn next_cmd(&mut self, timeout: Duration) -> Result<Cmd, mpsc::RecvTimeoutError> {
@@ -460,131 +418,4 @@ impl Nm {
                 })
             })
     }
-
-    pub(super) fn ip_connection(&self, ssid: &str) -> Option<OwnedObjectPath> {
-        if ssid.is_empty() {
-            let dev = self.ethernet_device()?;
-            self.ethernet_connection(&dev)
-        } else {
-            self.known_one(&self.ssid_of(ssid))
-        }
-    }
-
-    pub(super) fn load_ip(&self, ssid: &str) -> IpConfig {
-        let settings = self.ip_connection(ssid).and_then(|path| self.settings_of(&path));
-        settings.map_or_else(
-            || self.pending_ip.get(&self.ssid_of(ssid)).cloned().unwrap_or_default(),
-            |settings| IpConfig::from_settings(&settings),
-        )
-    }
-
-    pub(super) fn load_ip_into_dialog(&self, ssid: &str, visit: Visit) {
-        let ip = self.load_ip(ssid).display();
-        self.push(move |net| {
-            if Dialog::Ip.is_current(net, visit) {
-                net.set_ip(ip);
-                net.set_ip_loading(false);
-            }
-        });
-    }
-
-    pub(super) fn save_ip_from_dialog(&mut self, ssid: &str, ip: &IpSettings, visit: Visit) {
-        let res = IpConfig::parse(ip).and_then(|ip| self.save_ip(ssid, ip));
-        self.report(Dialog::Ip, visit, res);
-    }
-
-    pub(super) fn update_ip(&self, path: &ObjectPath<'_>, ip: &IpConfig) -> zbus::Result<()> {
-        let conn = self.at::<nm::SettingsConnection<'_>>(path)?;
-        let mut settings = NmSettings(conn.get_settings()?);
-        // secrets aren't part of the settings, and updating without them would drop them
-        for name in ["802-11-wireless-security", "802-1x"] {
-            if settings.0.contains_key(name)
-                && let Ok(secrets) = conn.get_secrets(name)
-            {
-                settings.merge(secrets);
-            }
-        }
-        // NetworkManager refuses DNS servers without IPv6 addressing
-        let no_v6 =
-            matches!(settings.str("ipv6", "method"), Some("ignore" | "disabled" | "link-local"));
-        for (name, values) in ip.sections() {
-            let v6 = name == "ipv6";
-            if v6 && no_v6 {
-                continue;
-            }
-            let replaced = |key: &str| {
-                IP_KEYS.contains(&key)
-                    && (!v6 || matches!(key, "dns" | "dns-data" | "ignore-auto-dns"))
-            };
-            let section = settings.0.entry(name.to_owned()).or_default();
-            section.retain(|key, _| !replaced(key));
-            for (key, value) in values.into_iter().filter(|(key, _)| replaced(key)) {
-                if let Ok(value) = OwnedValue::try_from(value) {
-                    section.insert(key.to_owned(), value);
-                }
-            }
-        }
-        conn.update(settings.0)
-    }
-
-    pub(super) fn save_ip(&mut self, ssid: &str, ip: IpConfig) -> Result<(), Failure> {
-        let failed = |e: zbus::Error| {
-            tracing::error!(?e, ssid, "cannot save IP settings");
-            FAILED_IP
-        };
-        if !ssid.is_empty() {
-            let bytes = self.ssid_of(ssid);
-            let Some(conn) = self.known_one(&bytes) else {
-                self.pending_ip.insert(bytes, ip);
-                return Ok(());
-            };
-            self.pending_ip.remove(&bytes);
-            self.update_ip(&conn, &ip).map_err(failed)?;
-            for dev in self.devices_of(DEVICE_TYPE_WIFI) {
-                if self.active_on(&dev).as_ref() == Some(&conn) {
-                    return self.activate(&conn, &dev).map_err(|_| FAILED_IP_RECONNECT);
-                }
-            }
-            return Ok(());
-        }
-        let dev = self.ethernet_device().ok_or(FAILED_IP)?;
-        let conn = if let Some(conn) = self.ethernet_connection(&dev) {
-            self.update_ip(&conn, &ip).map_err(failed)?;
-            conn
-        } else {
-            let mut settings = wired_settings("Wired connection", None);
-            settings.extend(ip.sections());
-            self.settings().map_err(failed)?.add_connection(settings).map_err(failed)?
-        };
-        let plugged = self.device_state(&dev).is_ok_and(|s| s >= DEVICE_STATE_DISCONNECTED);
-        if plugged { self.activate(&conn, &dev).map_err(|_| FAILED_IP_RECONNECT) } else { Ok(()) }
-    }
 }
-
-pub(super) fn check_proxy(proxy: &libtaidan::proxy::Proxy, uri: &str) -> Result<(), Failure> {
-    let client = proxy.client().map_err(|_| PROXY_INVALID)?;
-    let res = crate::RT.block_on(async {
-        client.get(uri).timeout(Duration::from_secs(15)).send().await?.error_for_status()
-    });
-    res.map(|_| ()).map_err(|e| {
-        tracing::warn!(?e, uri, "cannot reach the internet through the proxy");
-        PROXY_FAILED
-    })
-}
-
-pub(super) fn check_proxy_on(
-    ui: &slint::Weak<AppWindow>,
-    proxy: libtaidan::proxy::Proxy,
-    uri: &str,
-    primary: String,
-) {
-    if check_proxy(&proxy, uri).is_ok() {
-        push(ui, move |net| {
-            if net.get_proxy_url().as_str() == proxy.url {
-                net.set_proxy_checked_on(primary.into());
-            }
-        });
-    }
-}
-
-pub(super) const DEFAULT_BYPASS: &str = "localhost, 127.0.0.1, ::1";

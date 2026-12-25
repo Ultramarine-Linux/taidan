@@ -17,14 +17,16 @@ fn program() -> OsString {
 }
 
 /// Frame a request and binary input using the current proxy settings.
-#[must_use]
-pub fn stdin(verb: &Verb, input: &[u8]) -> Vec<u8> {
+pub fn stdin(verb: &Verb, input: &[u8]) -> Result<Vec<u8>, serde_json::Error> {
     stdin_with_proxy(verb, input, crate::proxy::get().as_ref())
 }
 
 /// Frame a request and binary input using an explicit proxy.
-#[must_use]
-pub fn stdin_with_proxy(verb: &Verb, input: &[u8], proxy: Option<&crate::proxy::Proxy>) -> Vec<u8> {
+pub fn stdin_with_proxy(
+    verb: &Verb,
+    input: &[u8],
+    proxy: Option<&crate::proxy::Proxy>,
+) -> Result<Vec<u8>, serde_json::Error> {
     protocol::encode(verb, input, proxy)
 }
 

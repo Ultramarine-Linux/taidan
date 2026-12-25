@@ -205,7 +205,7 @@ pub(crate) async fn spawn_helper(
     stdout: impl Into<std::process::Stdio>,
     stderr: impl Into<std::process::Stdio>,
 ) -> Res<tokio::process::Child> {
-    let request = helper::stdin(verb, input);
+    let request = helper::stdin(verb, input)?;
     spawn(helper::command(verb), verb.name(), Some(&request), stdout, stderr).await
 }
 
@@ -261,7 +261,7 @@ const PKEXEC_RETRY_BACKOFF: [std::time::Duration; 2] =
 async fn run_helper(verb: &Verb, input: &[u8]) -> Res<Vec<u8>> {
     tracing::info!(verb = verb.name(), "Running taidan-helper");
     tracing::debug!(?verb, "taidan-helper request");
-    let request = helper::stdin(verb, input);
+    let request = helper::stdin(verb, input)?;
     let run = || run_cmd(helper::command(verb), verb.name(), Some(&request));
     for (attempt, backoff) in PKEXEC_RETRY_BACKOFF.into_iter().enumerate() {
         match run().await {

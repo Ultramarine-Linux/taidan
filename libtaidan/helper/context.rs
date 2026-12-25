@@ -69,10 +69,19 @@ impl Ctx {
             }
             Err(e) => return Err(format!("cannot run {name}: {e}")),
         };
-        if let Some(input) = input
-            && let Some(mut stdin) = child.stdin.take()
-        {
-            _ = stdin.write_all(input);
+        let written = input.map_or(Ok(()), |input| {
+            let mut stdin = child.stdin.take().ok_or_else(|| format!("no stdin for {name}"))?;
+            stdin.write_all(input).map_err(|e| format!("cannot write stdin for {name}: {e}"))
+        });
+        if let Err(error) = written {
+            // A child may keep running after closing stdin. Stop and reap it before returning.
+            if let Err(e) = child.kill() {
+                eprintln!("taidan-helper: cannot stop {name} after an input error: {e}");
+            }
+            if let Err(e) = child.wait() {
+                eprintln!("taidan-helper: cannot reap {name} after an input error: {e}");
+            }
+            return Err(error);
         }
         let status = child.wait().map_err(|e| format!("cannot wait for {name}: {e}"))?;
         Ok(status.code().unwrap_or(1))
@@ -176,5 +185,25 @@ mod tests {
         );
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Ctx::run(&mut Command::new(dir.path().join("missing")), None), Ok(127));
+    }
+
+    #[test]
+    fn closed_stdin_is_an_error_even_when_the_child_exits_successfully() {
+        let input = vec![0; 1 << 20];
+        let result =
+            Ctx::run(context(b"").cmd("/bin/sh").args(["-c", "exec 0<&-; exit 0"]), Some(&input));
+        assert!(result.unwrap_err().starts_with("cannot write stdin for /bin/sh:"));
+    }
+
+    #[test]
+    fn input_failure_stops_and_reaps_a_child_that_keeps_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let mut cmd = context(b"").cmd("/bin/sh");
+        cmd.args(["-c", "echo $$ > \"$1\"; exec 0<&-; while :; do :; done", "sh"]).arg(&pid_file);
+        let input = vec![0; 1 << 20];
+        assert!(Ctx::run(&mut cmd, Some(&input)).is_err());
+        let pid = std::fs::read_to_string(pid_file).unwrap();
+        assert!(!std::path::Path::new("/proc").join(pid.trim()).exists());
     }
 }
