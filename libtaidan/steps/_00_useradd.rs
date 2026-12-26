@@ -82,7 +82,7 @@ pub(super) async fn run(settings: &crate::settings::Settings, cfg: &crate::cfg::
 async fn set_avatar(settings: &crate::settings::Settings) -> Res<()> {
     let Some(avatar) = &settings.avatar else { return Ok(()) };
     let image_read_as_taidan = tokio::fs::read(avatar).await.map_err(Err::Io)?;
-    let verb = crate::Verb::SetAvatar { user: settings.username.clone() };
+    let verb = crate::helper::SetAvatar { user: settings.username.clone() }.into();
     super::root_with_stdin(verb, &image_read_as_taidan).await
 }
 
@@ -99,7 +99,7 @@ async fn useradd(settings: &crate::settings::Settings) -> Res<()> {
     if let Some(uid) = uid {
         tracing::info!(uid, "giving the user the uid that owns its home");
     }
-    let verb = crate::Verb::UserAdd { user: user.to_owned(), fullname, uid };
+    let verb = crate::helper::UserAdd { user: user.to_owned(), fullname, uid }.into();
     super::root_with_stdin(verb, format!("{password_hash}\n").as_bytes())
         .await
         .wrap_msg("cannot create the user")
@@ -108,13 +108,13 @@ async fn useradd(settings: &crate::settings::Settings) -> Res<()> {
 pub async fn unlock(settings: &crate::settings::Settings, cfg: &crate::cfg::Config) -> Res<()> {
     let user = settings.username.as_str();
     if !cfg.systemd_homed() {
-        return super::root(crate::Verb::UnlockUser { user: user.to_owned() })
+        return super::root(crate::helper::UnlockUser { user: user.to_owned() }.into())
             .await
             .wrap_msg("cannot unlock the user");
     }
     // homectl needs the password to update an inactive home
     super::root_with_stdin(
-        crate::Verb::HomedUnlock { user: user.to_owned() },
+        crate::helper::HomedUnlock { user: user.to_owned() }.into(),
         format!("{}\n", settings.passwd.expose_secret()).as_bytes(),
     )
     .await
@@ -130,7 +130,7 @@ async fn homed(settings: &crate::settings::Settings, cfg: &crate::cfg::Config) -
         "locked": true,
     });
     let skel = stage_skel(settings, cfg).await;
-    let verb = crate::Verb::HomedCreate { user: user.to_owned(), fullname, skel };
+    let verb = crate::helper::HomedCreate { user: user.to_owned(), fullname, skel }.into();
     super::root_with_stdin(verb, identity.to_string().as_bytes())
         .await
         .wrap_msg("cannot create the user with homectl")
@@ -199,7 +199,7 @@ async fn remove_previous() -> Res<()> {
             if keep_home && !crate::passwd::HOMED_UIDS.contains(&u.uid()) {
                 tracing::info!(prev, "its home may be in use, keeping it");
             }
-            super::root(crate::Verb::RemoveUser { user: prev.clone(), keep_home })
+            super::root(crate::helper::RemoveUser { user: prev.clone(), keep_home }.into())
                 .await
                 .wrap_msg("cannot remove the user from an earlier attempt")?;
         }

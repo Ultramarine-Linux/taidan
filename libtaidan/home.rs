@@ -88,7 +88,7 @@ impl Home {
             Self::User { name, homed: Some(password), .. } => {
                 let argv = ["sh", "-c", &homed_script(&cmds)].map(str::to_owned).to_vec();
                 let password_line = format!("{}\n", password.expose_secret());
-                let verb = crate::Verb::AsUserHomed { user: name.clone(), argv };
+                let verb = crate::helper::AsUserHomed { user: name.clone(), argv }.into();
                 return crate::root_with_stdin(verb, password_line.as_bytes())
                     .await
                     .wrap_msg("cannot write into the systemd-homed home");

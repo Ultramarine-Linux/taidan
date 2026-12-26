@@ -141,7 +141,7 @@ fn init_actions(actions: &Actions<'_>) {
         }
         // logind lets root through the unit's inhibitor
         block_on_thread(async {
-            if let Err(e) = libtaidan::root(libtaidan::Verb::PowerOff).await {
+            if let Err(e) = libtaidan::root(libtaidan::helper::PowerOff.into()).await {
                 tracing::error!(?e, "cannot power off");
             }
         });
@@ -156,7 +156,7 @@ fn init_actions(actions: &Actions<'_>) {
                 tracing::error!("no WAYLAND_DISPLAY for the debug terminal");
                 return;
             };
-            let verb = libtaidan::Verb::DebugShell { wayland_display };
+            let verb = libtaidan::helper::DebugShell { wayland_display }.into();
             if let Err(e) = libtaidan::root(verb).await {
                 tracing::warn!(?e, "debug terminal failed or exited");
             }

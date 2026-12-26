@@ -59,7 +59,7 @@ pub(super) async fn run(
             super::super::dnf::enable_repo(repo).await?;
         }
         for copr in &settings.actions[4] {
-            crate::root(crate::Verb::CoprEnable { copr: copr.clone() })
+            crate::root(crate::helper::CoprEnable { copr: copr.clone() }.into())
                 .await
                 .wrap_message(|_| format!("cannot enable copr `{copr}`"))?;
         }

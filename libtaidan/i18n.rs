@@ -416,11 +416,14 @@ async fn set_gsettings_keymap(user: &str, layout: &str, variant: Option<&str>) -
 
 pub async fn set_localectl_keymap(layout: &str, variant: Option<&str>) -> Res<()> {
     let xkb = XkbKeymap::new(layout, variant);
-    root(crate::Verb::SetX11Keymap {
-        layouts: xkb.layouts,
-        variants: xkb.variants,
-        options: xkb.options,
-    })
+    root(
+        crate::helper::SetX11Keymap {
+            layouts: xkb.layouts,
+            variants: xkb.variants,
+            options: xkb.options,
+        }
+        .into(),
+    )
     .await?;
     Ok(())
 }

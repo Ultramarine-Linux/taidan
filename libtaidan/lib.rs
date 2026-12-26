@@ -117,7 +117,7 @@ const CLOCK_SYNC_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
 async fn sync_clock() {
     tracing::info!(clock = %jiff::Timestamp::now(), "Turning on network time sync");
-    if let Err(e) = root(Verb::EnableNtp).await {
+    if let Err(e) = root(helper::EnableNtp.into()).await {
         tracing::warn!(?e, "cannot turn on network time sync");
         return;
     }
@@ -205,7 +205,7 @@ pub(crate) async fn spawn_helper(
     stdout: impl Into<std::process::Stdio>,
     stderr: impl Into<std::process::Stdio>,
 ) -> Res<tokio::process::Child> {
-    let request = helper::stdin(verb, input);
+    let request = helper::stdin(verb, input)?;
     spawn(helper::command(verb), verb.name(), Some(&request), stdout, stderr).await
 }
 
@@ -261,7 +261,7 @@ const PKEXEC_RETRY_BACKOFF: [std::time::Duration; 2] =
 async fn run_helper(verb: &Verb, input: &[u8]) -> Res<Vec<u8>> {
     tracing::info!(verb = verb.name(), "Running taidan-helper");
     tracing::debug!(?verb, "taidan-helper request");
-    let request = helper::stdin(verb, input);
+    let request = helper::stdin(verb, input)?;
     let run = || run_cmd(helper::command(verb), verb.name(), Some(&request));
     for (attempt, backoff) in PKEXEC_RETRY_BACKOFF.into_iter().enumerate() {
         match run().await {
@@ -298,11 +298,15 @@ pub async fn as_user(
     if current.as_ref().is_some_and(|c| c.as_encoded_bytes() == user.as_bytes()) {
         return run_here(&argv, input).await;
     }
-    root_with_stdin(Verb::AsUser { user: user.to_owned(), argv }, input.unwrap_or_default()).await
+    root_with_stdin(
+        helper::AsUser { user: user.to_owned(), argv }.into(),
+        input.unwrap_or_default(),
+    )
+    .await
 }
 
 pub async fn mark_configured() {
-    if let Err(e) = root(Verb::MarkConfigured).await {
+    if let Err(e) = root(helper::MarkConfigured.into()).await {
         tracing::error!(?e, "cannot mark the system configured");
     }
 }

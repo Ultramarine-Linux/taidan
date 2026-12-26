@@ -127,7 +127,7 @@ impl Proxy {
         if get().as_ref() != Some(self) {
             return Err(Err::Msg("only the installation's proxy can be saved"));
         }
-        crate::root(crate::Verb::ProxyPersist).await.wrap_msg("cannot save the proxy")
+        crate::root(crate::helper::ProxyPersist.into()).await.wrap_msg("cannot save the proxy")
     }
 
     pub(crate) fn persist_as_root(&self) -> Result<(), String> {
@@ -221,7 +221,7 @@ impl Proxy {
         if get().as_ref() != Some(self) {
             return Err(Err::Msg("only the installation's proxy has overrides written"));
         }
-        crate::root(crate::Verb::ProxyRepoOverrides)
+        crate::root(crate::helper::ProxyRepoOverrides.into())
             .await
             .wrap_msg("cannot write the dnf proxy overrides")
     }
@@ -350,7 +350,12 @@ const DNF_DROPIN: &str = "/etc/dnf/libdnf5.conf.d/50-taidan-proxy.conf";
 
 pub async fn clear() -> Res<()> {
     let failure = "cannot remove the saved proxy";
-    crate::root_if_any_exists(&[DNF_DROPIN, REPO_OVERRIDE], crate::Verb::ProxyClear, failure).await
+    crate::root_if_any_exists(
+        &[DNF_DROPIN, REPO_OVERRIDE],
+        crate::helper::ProxyClear.into(),
+        failure,
+    )
+    .await
 }
 
 pub(crate) fn clear_as_root() -> std::io::Result<()> {

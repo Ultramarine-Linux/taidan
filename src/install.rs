@@ -299,7 +299,7 @@ async fn finish(ui: &slint::Weak<AppWindow>, reboot: bool) {
 async fn reboot_with_retries() -> bool {
     // pkexec can fail for a moment after a VT switch
     for attempt in 1..=3 {
-        match libtaidan::root(libtaidan::Verb::Reboot).await {
+        match libtaidan::root(libtaidan::helper::Reboot.into()).await {
             Ok(()) => return true,
             Err(e) => tracing::error!(?e, attempt, "cannot reboot"),
         }

@@ -133,7 +133,7 @@ fn logged_in_from(output: &[u8], username: &str) -> bool {
 }
 
 pub async fn record_created(username: &str, keep_home: bool) -> Res<()> {
-    crate::root(crate::Verb::RecordCreated { user: username.to_owned(), keep_home })
+    crate::root(crate::helper::RecordCreated { user: username.to_owned(), keep_home }.into())
         .await
         .wrap_msg("cannot record the created user")
 }
@@ -149,7 +149,7 @@ pub(crate) fn write_record(username: &str, keep_home: bool) -> std::io::Result<(
 
 pub async fn clear_record() -> Res<()> {
     let failure = "cannot remove the created user record";
-    crate::root_if_any_exists(&[CREATED_RECORD], crate::Verb::ClearRecord, failure).await
+    crate::root_if_any_exists(&[CREATED_RECORD], crate::helper::ClearRecord.into(), failure).await
 }
 
 #[must_use]

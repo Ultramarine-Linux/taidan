@@ -22,11 +22,12 @@ impl crate::steps::InstallStep for Timezone {
 pub(super) async fn run(settings: &crate::settings::Settings) -> Res<()> {
     if !settings.timezone.is_empty()
         && let Err(e) =
-            crate::root(crate::Verb::SetTimezone { timezone: settings.timezone.clone() }).await
+            crate::root(crate::helper::SetTimezone { timezone: settings.timezone.clone() }.into())
+                .await
     {
         tracing::warn!(?e, timezone = settings.timezone, "cannot set the time zone");
     }
-    if let Err(e) = crate::root(crate::Verb::EnableNtp).await {
+    if let Err(e) = crate::root(crate::helper::EnableNtp.into()).await {
         tracing::warn!(?e, "cannot turn on network time sync");
     }
     Ok(())

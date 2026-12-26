@@ -29,16 +29,17 @@ pub(super) async fn run(
         return Ok(());
     }
     if settings.nointernet || !settings.download_updates {
-        if let Err(e) = crate::root(crate::Verb::DnfOfflineClean).await {
+        if let Err(e) = crate::root(crate::helper::DnfOfflineClean.into()).await {
             tracing::debug!(?e, "cannot clean up offline updates, there were probably none");
         }
         return Ok(());
     }
-    if let Err(e) = crate::dnf::handle_dnf(callback, crate::Verb::DnfUpgradeOffline).await {
+    if let Err(e) = crate::dnf::handle_dnf(callback, crate::helper::DnfUpgradeOffline.into()).await
+    {
         tracing::warn!(?e, "cannot download updates, leaving them for later");
         return Ok(());
     }
-    match crate::root(crate::Verb::DnfOfflineArm).await {
+    match crate::root(crate::helper::DnfOfflineArm.into()).await {
         Ok(()) => callback.send(crate::InstallMsg::UpdatesReady),
         Err(e) => tracing::info!(?e, "no updates to install on restart"),
     }

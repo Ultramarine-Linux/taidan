@@ -8,7 +8,7 @@ pub(super) async fn run(settings: &crate::settings::Settings, cfg: &crate::cfg::
         return Ok(());
     }
     let theme = GrubTheme::new(dark, settings.breeze_dark);
-    if let Err(e) = crate::root(crate::Verb::SetGrubTheme { theme }).await {
+    if let Err(e) = crate::root(crate::helper::SetGrubTheme { theme }.into()).await {
         tracing::warn!(?e, ?theme, "cannot set the GRUB theme");
     }
     Ok(())
