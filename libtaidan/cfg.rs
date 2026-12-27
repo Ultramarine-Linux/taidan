@@ -324,6 +324,18 @@ impl Desktop {
     }
 }
 
+#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+pub struct Taidan0Config {
+    #[serde(default)]
+    pub continue_if_user_exists: bool,
+    #[serde(default)]
+    pub skip_dnf: bool,
+    #[serde(default)]
+    pub persist_no_internet_btn: bool,
+    #[serde(default)]
+    pub systemd_homed: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Config, Desktop, IGNORED_LEGACY_INTERNET_KEYS, SkipPage, parse_os_release};
@@ -650,16 +662,4 @@ mod tests {
         assert_eq!(parse_os_release(""), ("Linux".into(), String::new()));
         assert_eq!(parse_os_release("PRETTY_NAME=x\nVARIANT=y\n"), ("Linux".into(), String::new()));
     }
-}
-
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
-pub struct Taidan0Config {
-    #[serde(default)]
-    pub continue_if_user_exists: bool,
-    #[serde(default)]
-    pub skip_dnf: bool,
-    #[serde(default)]
-    pub persist_no_internet_btn: bool,
-    #[serde(default)]
-    pub systemd_homed: bool,
 }

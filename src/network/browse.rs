@@ -13,19 +13,6 @@ pub(super) enum FileFilter {
     All,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn all_files_overrides_the_pac_filter() {
-        assert_eq!(FileFilter::from_flags(false, false), FileFilter::Certificates);
-        assert_eq!(FileFilter::from_flags(true, false), FileFilter::Pac);
-        assert_eq!(FileFilter::from_flags(false, true), FileFilter::All);
-        assert_eq!(FileFilter::from_flags(true, true), FileFilter::All);
-    }
-}
-
 impl FileFilter {
     pub(super) const fn from_flags(pac: bool, all: bool) -> Self {
         if all {
@@ -122,5 +109,18 @@ impl BrowseRequest {
                 net.set_browse_dir(dir.into());
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_files_overrides_the_pac_filter() {
+        assert_eq!(FileFilter::from_flags(false, false), FileFilter::Certificates);
+        assert_eq!(FileFilter::from_flags(true, false), FileFilter::Pac);
+        assert_eq!(FileFilter::from_flags(false, true), FileFilter::All);
+        assert_eq!(FileFilter::from_flags(true, true), FileFilter::All);
     }
 }

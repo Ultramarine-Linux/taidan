@@ -286,7 +286,7 @@ impl Worker {
     }
 
     /// Run ordinary updates separately from the language-change debounce interval.
-    fn worker(&mut self) {
+    fn worker(&self) {
         let bus = Connection::session().inspect_err(|e| tracing::error!(?e, "no session bus")).ok();
         let mut state = State { bus, applied: None };
         while let ControlFlow::Continue(pending) = self.main_loop(&mut state)
@@ -296,7 +296,7 @@ impl Worker {
     }
 
     /// Handle when restart requested.
-    fn handle_restart(&mut self, pending: Option<Opts>, state: &mut State) -> ControlFlow<()> {
+    fn handle_restart(&self, pending: Option<Opts>, state: &mut State) -> ControlFlow<()> {
         let mut deadline = Instant::now() + ORCA_RESTART_DELAY;
         if let Some(opts) = pending
             && state.apply(opts, &self.ui)
@@ -721,7 +721,7 @@ mod tests {
     fn restart_handler_breaks_when_the_channel_disconnects() {
         let (tx, rx) = mpsc::channel();
         drop(tx);
-        let mut worker = worker(rx);
+        let worker = worker(rx);
         let mut state = state();
         assert_eq!(worker.handle_restart(None, &mut state), ControlFlow::Break(()));
         assert_eq!(state.applied, None);

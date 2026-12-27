@@ -52,6 +52,14 @@ impl KConfigEntry {
     }
 }
 
+/// Location of one key in a KDE configuration file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KConfigKey {
+    pub file: &'static str,
+    pub group: &'static str,
+    pub key: &'static str,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,11 +97,4 @@ mod tests {
         );
         assert_eq!(on.command(None)[2], "kaccessrc");
     }
-}
-/// Location of one key in a KDE configuration file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KConfigKey {
-    pub file: &'static str,
-    pub group: &'static str,
-    pub key: &'static str,
 }

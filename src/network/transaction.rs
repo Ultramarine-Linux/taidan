@@ -134,6 +134,8 @@ impl ConnectionBackend for Nm {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::super::nm::{FAILED_SECRETS, FAILED_TIMEOUT};
     use super::*;
 
@@ -194,7 +196,7 @@ mod tests {
     #[test]
     fn successful_activation_commits_previous_profile_removal() {
         let mut backend = Backend { added: Ok(()), activated: Ok(()), events: vec![] };
-        assert_eq!(plan(true).execute(&mut backend, Default::default()), Ok(()));
+        assert_eq!(plan(true).execute(&mut backend, HashMap::default()), Ok(()));
         assert_eq!(
             backend.events,
             [
@@ -211,7 +213,7 @@ mod tests {
     fn activation_failures_roll_back_without_deleting_previous_profiles() {
         for failure in [FAILED, FAILED_SECRETS, FAILED_TIMEOUT] {
             let mut backend = Backend { added: Ok(()), activated: Err(failure), events: vec![] };
-            assert_eq!(plan(true).execute(&mut backend, Default::default()), Err(failure));
+            assert_eq!(plan(true).execute(&mut backend, HashMap::default()), Err(failure));
             assert_eq!(
                 backend.events,
                 [
@@ -228,14 +230,14 @@ mod tests {
     #[test]
     fn failed_addition_leaves_saved_profiles_untouched() {
         let mut backend = Backend { added: Err(FAILED), activated: Ok(()), events: vec![] };
-        assert_eq!(plan(true).execute(&mut backend, Default::default()), Err(FAILED));
+        assert_eq!(plan(true).execute(&mut backend, HashMap::default()), Err(FAILED));
         assert_eq!(backend.events, ["watch /device", "add /device"]);
     }
 
     #[test]
     fn rollback_without_a_previous_active_profile_only_removes_the_new_profile() {
         let mut backend = Backend { added: Ok(()), activated: Err(FAILED), events: vec![] };
-        assert_eq!(plan(false).execute(&mut backend, Default::default()), Err(FAILED));
+        assert_eq!(plan(false).execute(&mut backend, HashMap::default()), Err(FAILED));
         assert_eq!(
             backend.events,
             ["watch /device", "add /device", "wait /active /device", "delete /new",]

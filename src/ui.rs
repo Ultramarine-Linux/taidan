@@ -222,6 +222,7 @@ where
 }
 
 #[cfg(test)]
+#[allow(clippy::field_scoped_visibility_modifiers)]
 mod tests {
     use super::*;
 
