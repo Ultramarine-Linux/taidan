@@ -1,5 +1,10 @@
 use secrecy::SecretString;
 
+// TODO: v2: Settings should be a json array of KVs with:
+// - key: module str id
+// - value: serialize to the module struct
+// In `cfg`, the distribution (or other factors, e.g. internet) decide whether itself should be active.
+// If a module is inactive, all other modules that depend on it should be disabled.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools)]
@@ -44,6 +49,7 @@ pub struct Settings {
     pub ims_picked: bool,
     pub imf: crate::i18n::I18nImf,
 
+    // TODO: v2: figure out what to do with actions. Best to avoid it entirely.
     pub actions: [Vec<String>; crate::cfg::ACTION_TYPES],
 
     pub tweaks: TweakIds,

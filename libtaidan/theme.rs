@@ -1,67 +1,46 @@
 use crate::cfg::Desktop;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Accent {
-    Blue,
-    Teal,
-    Green,
-    Yellow,
-    Orange,
-    Red,
-    Pink,
-    Purple,
-    Slate,
+macro_rules! generate_accent {
+    ($($color:ident => $hex:literal),*$(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "lowercase")]
+        pub enum Accent { $($color,)* }
+
+        impl Accent {
+            pub const ALL: [Self; 9] = [$(Self::$color,)*];
+
+            #[must_use]
+            pub const fn id(self) -> &'static str { ::preinterpret::preinterpret! {
+                match self { $(Self::$color => [!lower! $color],)* }
+            } }
+
+            #[must_use]
+            pub fn from_id(id: &str) -> Option<Self> { ::preinterpret::preinterpret! {
+                match id {
+                    $([!lower! $color] => Some(Self::$color),)*
+                    _ => None,
+                }
+            } }
+
+            #[must_use]
+            pub const fn hex(self) -> &'static str {
+                match self { $(Self::$color => $hex,)* }
+            }
+        }
+    };
 }
 
-impl Accent {
-    pub const ALL: [Self; 9] = [
-        Self::Blue,
-        Self::Teal,
-        Self::Green,
-        Self::Yellow,
-        Self::Orange,
-        Self::Red,
-        Self::Pink,
-        Self::Purple,
-        Self::Slate,
-    ];
-
-    #[must_use]
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Blue => "blue",
-            Self::Teal => "teal",
-            Self::Green => "green",
-            Self::Yellow => "yellow",
-            Self::Orange => "orange",
-            Self::Red => "red",
-            Self::Pink => "pink",
-            Self::Purple => "purple",
-            Self::Slate => "slate",
-        }
-    }
-
-    #[must_use]
-    pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|a| a.id() == id)
-    }
-
-    #[must_use]
-    pub const fn hex(self) -> &'static str {
-        match self {
-            Self::Blue => "#3584e4",
-            Self::Teal => "#2190a4",
-            Self::Green => "#3a944a",
-            Self::Yellow => "#c88800",
-            Self::Orange => "#ed5b00",
-            Self::Red => "#e62d42",
-            Self::Pink => "#d56199",
-            Self::Purple => "#9141ac",
-            Self::Slate => "#6f8396",
-        }
-    }
-}
+generate_accent![
+    Blue => "#3584e4",
+    Teal => "#2190a4",
+    Green => "#3a944a",
+    Yellow => "#c88800",
+    Orange => "#ed5b00",
+    Red => "#e62d42",
+    Pink => "#d56199",
+    Purple => "#9141ac",
+    Slate => "#6f8396",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -91,6 +70,9 @@ impl GrubTheme {
     }
 }
 
+// TODO: v2: this should be decided by the distribution in `taidan.toml`.
+// In general, the distribution should provide different versions of `taidan.toml` for
+// different editions / variants.
 impl Desktop {
     #[must_use]
     pub fn supports_accent(self) -> bool {

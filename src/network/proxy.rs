@@ -22,13 +22,23 @@ impl Nm {
             else {
                 return;
             };
-            std::thread::spawn(move || check_proxy_on(&ui, proxy, &uri, primary));
+            std::thread::spawn(move || ProxyCheck { proxy, uri, primary }.run(&ui));
         });
     }
+}
 
+/// Proxy input and persistence policy supplied by the network dialog.
+pub(super) struct ProxySettings {
+    pub url: String,
+    pub bypass: String,
+    pub persist: bool,
+}
+
+impl ProxySettings {
     /// Validate and check proxy input before updating the current dialog.
-    pub(super) fn set_proxy(&self, url: String, bypass: String, persist: bool, visit: Visit) {
-        let (uri, primary, ui) = (self.check_uri(), self.primary(), self.ui.clone());
+    pub(super) fn apply(self, nm: &Nm, visit: Visit) {
+        let Self { url, bypass, persist } = self;
+        let (uri, primary, ui) = (nm.check_uri(), nm.primary(), nm.ui.clone());
         std::thread::spawn(move || {
             let res = if url.is_empty() {
                 Ok(None)
@@ -66,19 +76,24 @@ pub(super) fn check_proxy(proxy: &libtaidan::proxy::Proxy, uri: &str) -> Result<
     })
 }
 
-/// Mark a successful check only if the UI still uses the same proxy.
-fn check_proxy_on(
-    ui: &slint::Weak<AppWindow>,
+/// A connectivity check tied to a specific proxy and primary connection.
+struct ProxyCheck {
     proxy: libtaidan::proxy::Proxy,
-    uri: &str,
+    uri: String,
     primary: String,
-) {
-    if check_proxy(&proxy, uri).is_ok() {
-        push(ui, move |net| {
-            if net.get_proxy_url().as_str() == proxy.url {
-                net.set_proxy_checked_on(primary.into());
-            }
-        });
+}
+
+impl ProxyCheck {
+    /// Mark a successful check only if the UI still uses the same proxy.
+    fn run(self, ui: &slint::Weak<AppWindow>) {
+        let Self { proxy, uri, primary } = self;
+        if check_proxy(&proxy, &uri).is_ok() {
+            push(ui, move |net| {
+                if net.get_proxy_url().as_str() == proxy.url {
+                    net.set_proxy_checked_on(primary.into());
+                }
+            });
+        }
     }
 }
 

@@ -9,22 +9,20 @@ pub struct KConfigEntry {
 
 impl KConfigEntry {
     #[must_use]
-    pub fn bool(file: &'static str, group: &'static str, key: &'static str, on: bool) -> Self {
+    pub fn bool(location: KConfigKey, on: bool) -> Self {
+        let KConfigKey { file, group, key } = location;
         Self { file, group, key, value: Some(on.to_string()), write_as_bool: true }
     }
 
     #[must_use]
-    pub fn value(
-        file: &'static str,
-        group: &'static str,
-        key: &'static str,
-        value: Option<impl Into<String>>,
-    ) -> Self {
+    pub fn value(location: KConfigKey, value: Option<impl Into<String>>) -> Self {
+        let KConfigKey { file, group, key } = location;
         Self { file, group, key, value: value.map(Into::into), write_as_bool: false }
     }
 
     #[must_use]
-    pub const fn delete(file: &'static str, group: &'static str, key: &'static str) -> Self {
+    pub const fn delete(location: KConfigKey) -> Self {
+        let KConfigKey { file, group, key } = location;
         Self { file, group, key, value: None, write_as_bool: false }
     }
 
@@ -60,7 +58,10 @@ mod tests {
 
     #[test]
     fn kwriteconfig_args() {
-        let on = KConfigEntry::bool("kaccessrc", "Keyboard", "StickyKeys", true);
+        let on = KConfigEntry::bool(
+            KConfigKey { file: "kaccessrc", group: "Keyboard", key: "StickyKeys" },
+            true,
+        );
         assert_eq!(
             on.args("/home/u/.config/kaccessrc"),
             [
@@ -75,7 +76,11 @@ mod tests {
                 "true"
             ]
         );
-        let off = KConfigEntry::delete("kdeglobals", "KDE", "AnimationDurationFactor");
+        let off = KConfigEntry::delete(KConfigKey {
+            file: "kdeglobals",
+            group: "KDE",
+            key: "AnimationDurationFactor",
+        });
         assert_eq!(off.args("kdeglobals").last().map(String::as_str), Some("--delete"));
         let dir = std::path::Path::new("/skel/.config");
         assert_eq!(
@@ -84,4 +89,11 @@ mod tests {
         );
         assert_eq!(on.command(None)[2], "kaccessrc");
     }
+}
+/// Location of one key in a KDE configuration file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KConfigKey {
+    pub file: &'static str,
+    pub group: &'static str,
+    pub key: &'static str,
 }

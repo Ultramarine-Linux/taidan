@@ -291,16 +291,31 @@ impl XkbKeymap {
     }
 
     fn kxkbrc_entries(&self) -> Vec<KConfigEntry> {
-        let entry = |key, value: &str| KConfigEntry::value("kxkbrc", "Layout", key, Some(value));
+        let entry = |key, value: &str| {
+            KConfigEntry::value(
+                crate::kconfig::KConfigKey { file: "kxkbrc", group: "Layout", key },
+                Some(value),
+            )
+        };
         // KWin ignores `Options` without `ResetOldOptions`, keeping `XKB_DEFAULT_OPTIONS`
         let mut entries = vec![
-            KConfigEntry::bool("kxkbrc", "Layout", "Use", true),
+            KConfigEntry::bool(
+                crate::kconfig::KConfigKey { file: "kxkbrc", group: "Layout", key: "Use" },
+                true,
+            ),
             entry("LayoutList", &self.layouts),
             entry("VariantList", &self.variants),
             entry("Options", &self.options),
         ];
         if !self.options.is_empty() {
-            entries.push(KConfigEntry::bool("kxkbrc", "Layout", "ResetOldOptions", true));
+            entries.push(KConfigEntry::bool(
+                crate::kconfig::KConfigKey {
+                    file: "kxkbrc",
+                    group: "Layout",
+                    key: "ResetOldOptions",
+                },
+                true,
+            ));
         }
         entries
     }
@@ -474,40 +489,47 @@ pub(crate) async fn apply_keymap(
     Ok(true)
 }
 
-#[allow(clippy::equatable_if_let)]
-#[allow(clippy::missing_panics_doc)]
-pub async fn set_keymap(
-    user: Option<&str>,
-    layout: &str,
-    variant: Option<&str>,
-    also_system: bool,
-) -> Res<bool> {
-    let current_user =
-        uzers::get_current_username().ok_or(Err::Msg("can't get current username"))?;
-    if current_user.as_encoded_bytes() != b"taidan" && cfg!(debug_assertions) {
-        // #74
-        tracing::warn!("Skipping set_keymap in debug mode without being `taidan` user");
-        return Ok(true);
-    }
-    let mut system_saved = true;
-    if also_system
-        && let Ok(true) = tokio::fs::try_exists("/usr/bin/localectl").await
-        && let Err(e) = set_localectl_keymap(layout, variant).await
-    {
-        tracing::error!(?e, layout, ?variant, "cannot set the system keymap");
-        system_saved = false;
-    }
+/// A keyboard selection and the desktop/system targets to update.
+pub struct KeymapRequest<'a> {
+    pub user: Option<&'a str>,
+    pub layout: &'a str,
+    pub variant: Option<&'a str>,
+    pub also_system: bool,
+}
 
-    let user = match user {
-        Some(user) => user,
-        None => current_user.to_str().ok_or(Err::Msg("current username is not valid UTF-8"))?,
-    };
-    if let Ok(true) = tokio::fs::try_exists("/usr/bin/kwriteconfig6").await {
-        set_kde_keymap(user, layout, variant).await?;
-    } else {
-        set_gsettings_keymap(user, layout, variant).await?;
+impl KeymapRequest<'_> {
+    /// Apply the selection, returning whether the system layout was saved.
+    #[allow(clippy::equatable_if_let)]
+    #[allow(clippy::missing_panics_doc)]
+    pub async fn apply(self) -> Res<bool> {
+        let Self { user, layout, variant, also_system } = self;
+        let current_user =
+            uzers::get_current_username().ok_or(Err::Msg("can't get current username"))?;
+        if current_user.as_encoded_bytes() != b"taidan" && cfg!(debug_assertions) {
+            // #74
+            tracing::warn!("Skipping set_keymap in debug mode without being `taidan` user");
+            return Ok(true);
+        }
+        let mut system_saved = true;
+        if also_system
+            && let Ok(true) = tokio::fs::try_exists("/usr/bin/localectl").await
+            && let Err(e) = set_localectl_keymap(layout, variant).await
+        {
+            tracing::error!(?e, layout, ?variant, "cannot set the system keymap");
+            system_saved = false;
+        }
+
+        let user = match user {
+            Some(user) => user,
+            None => current_user.to_str().ok_or(Err::Msg("current username is not valid UTF-8"))?,
+        };
+        if let Ok(true) = tokio::fs::try_exists("/usr/bin/kwriteconfig6").await {
+            set_kde_keymap(user, layout, variant).await?;
+        } else {
+            set_gsettings_keymap(user, layout, variant).await?;
+        }
+        Ok(system_saved)
     }
-    Ok(system_saved)
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]

@@ -133,93 +133,80 @@ fn dimensions(width: u32, height: u32) -> Option<(usize, usize)> {
     Some((usize::try_from(width).ok()?, usize::try_from(height).ok()?))
 }
 
-fn yuyv_to_rgb(
-    yuv: &YuvToRgb,
-    width: u32,
-    height: u32,
-    stride: u32,
-    data: &[u8],
-) -> Option<image::RgbImage> {
-    let (w, h) = dimensions(width, height)?;
-    let rows = Rows::new(data, stride, w * 2)?;
-    let mut out = Vec::with_capacity(w * h * 3);
-    for row in 0..h {
-        for &[y0, u, y1, v] in rows.get(row)?.as_chunks::<4>().0 {
-            out.extend(yuv.convert(y0, u, v));
-            out.extend(yuv.convert(y1, u, v));
+impl Layout {
+    /// Decode a packed YUYV plane using this stream's geometry and color space.
+    fn yuyv_to_rgb(&self, data: &[u8]) -> Option<image::RgbImage> {
+        let Self { width, height, stride, yuv, .. } = *self;
+        let (w, h) = dimensions(width, height)?;
+        let rows = Rows::new(data, stride, w * 2)?;
+        let mut out = Vec::with_capacity(w * h * 3);
+        for row in 0..h {
+            for &[y0, u, y1, v] in rows.get(row)?.as_chunks::<4>().0 {
+                out.extend(yuv.convert(y0, u, v));
+                out.extend(yuv.convert(y1, u, v));
+            }
+        }
+        image::RgbImage::from_raw(width, height, out)
+    }
+
+    /// Decode NV12 luma and chroma using this stream's geometry and color space.
+    fn nv12_to_rgb(&self, luma: &[u8], chroma: &[u8]) -> Option<image::RgbImage> {
+        let Self { width, height, stride, yuv, .. } = *self;
+        let (w, h) = dimensions(width, height)?;
+        let luma = Rows::new(luma, stride, w)?;
+        let chroma = Rows::new(chroma, stride, w.next_multiple_of(2))?;
+        let mut out = Vec::with_capacity(w * h * 3);
+        for row in 0..h {
+            let (ys, uvs) = (luma.get(row)?, chroma.get(row / 2)?);
+            for (x, &y) in ys.iter().enumerate() {
+                let uv = x & !1;
+                out.extend(yuv.convert(y, uvs[uv], uvs[uv + 1]));
+            }
+        }
+        image::RgbImage::from_raw(width, height, out)
+    }
+
+    /// Decode a packed RGB plane using the format configured for this stream.
+    fn packed_to_rgb(&self, data: &[u8]) -> Option<image::RgbImage> {
+        let Self { width, height, stride, encoding, .. } = *self;
+        let Encoding::Packed { bytes_per_pixel, rgb_offsets } = encoding else { return None };
+        let (w, h) = dimensions(width, height)?;
+        let rows = Rows::new(data, stride, w * bytes_per_pixel)?;
+        let mut out = Vec::with_capacity(w * h * 3);
+        for row in 0..h {
+            for px in rows.get(row)?.chunks_exact(bytes_per_pixel) {
+                out.extend(rgb_offsets.map(|offset| px[offset]));
+            }
+        }
+        image::RgbImage::from_raw(width, height, out)
+    }
+
+    fn split_planes<'a>(&self, planes: &[&'a [u8]]) -> Option<(&'a [u8], &'a [u8])> {
+        match *planes {
+            [luma, chroma, ..] => Some((luma, chroma)),
+            [both] => {
+                let luma_len =
+                    usize::try_from(self.stride).ok()? * usize::try_from(self.height).ok()?;
+                Some((both.get(..luma_len)?, both.get(luma_len..)?))
+            }
+            [] => None,
         }
     }
-    image::RgbImage::from_raw(width, height, out)
-}
 
-fn nv12_to_rgb(
-    yuv: &YuvToRgb,
-    width: u32,
-    height: u32,
-    stride: u32,
-    luma: &[u8],
-    chroma: &[u8],
-) -> Option<image::RgbImage> {
-    let (w, h) = dimensions(width, height)?;
-    let luma = Rows::new(luma, stride, w)?;
-    let chroma = Rows::new(chroma, stride, w.next_multiple_of(2))?;
-    let mut out = Vec::with_capacity(w * h * 3);
-    for row in 0..h {
-        let (ys, uvs) = (luma.get(row)?, chroma.get(row / 2)?);
-        for (x, &y) in ys.iter().enumerate() {
-            let uv = x & !1;
-            out.extend(yuv.convert(y, uvs[uv], uvs[uv + 1]));
-        }
-    }
-    image::RgbImage::from_raw(width, height, out)
-}
-
-fn packed_to_rgb(
-    width: u32,
-    height: u32,
-    stride: u32,
-    bytes_per_pixel: usize,
-    rgb_offsets: [usize; 3],
-    data: &[u8],
-) -> Option<image::RgbImage> {
-    let (w, h) = dimensions(width, height)?;
-    let rows = Rows::new(data, stride, w * bytes_per_pixel)?;
-    let mut out = Vec::with_capacity(w * h * 3);
-    for row in 0..h {
-        for px in rows.get(row)?.chunks_exact(bytes_per_pixel) {
-            out.extend(rgb_offsets.map(|offset| px[offset]));
-        }
-    }
-    image::RgbImage::from_raw(width, height, out)
-}
-
-fn split_planes<'a>(planes: &[&'a [u8]], layout: &Layout) -> Option<(&'a [u8], &'a [u8])> {
-    match *planes {
-        [luma, chroma, ..] => Some((luma, chroma)),
-        [both] => {
-            let luma_len =
-                usize::try_from(layout.stride).ok()? * usize::try_from(layout.height).ok()?;
-            Some((both.get(..luma_len)?, both.get(luma_len..)?))
-        }
-        [] => None,
-    }
-}
-
-fn decode(layout: &Layout, planes: &[&[u8]]) -> Option<image::RgbImage> {
-    let Layout { width, height, stride, .. } = *layout;
-    let first = *planes.first()?;
-    match layout.encoding {
-        Encoding::Mjpeg => image::load_from_memory_with_format(first, image::ImageFormat::Jpeg)
-            .inspect_err(|e| tracing::debug!(?e, "bad MJPEG frame"))
-            .ok()
-            .map(image::DynamicImage::into_rgb8),
-        Encoding::Yuyv => yuyv_to_rgb(&layout.yuv, width, height, stride, first),
-        Encoding::Nv12 => {
-            let (luma, chroma) = split_planes(planes, layout)?;
-            nv12_to_rgb(&layout.yuv, width, height, stride, luma, chroma)
-        }
-        Encoding::Packed { bytes_per_pixel, rgb_offsets } => {
-            packed_to_rgb(width, height, stride, bytes_per_pixel, rgb_offsets, first)
+    /// Decode a frame's planes according to the negotiated stream format.
+    fn decode(&self, planes: &[&[u8]]) -> Option<image::RgbImage> {
+        let first = *planes.first()?;
+        match self.encoding {
+            Encoding::Mjpeg => image::load_from_memory_with_format(first, image::ImageFormat::Jpeg)
+                .inspect_err(|e| tracing::debug!(?e, "bad MJPEG frame"))
+                .ok()
+                .map(image::DynamicImage::into_rgb8),
+            Encoding::Yuyv => self.yuyv_to_rgb(first),
+            Encoding::Nv12 => {
+                let (luma, chroma) = self.split_planes(planes)?;
+                self.nv12_to_rgb(luma, chroma)
+            }
+            Encoding::Packed { .. } => self.packed_to_rgb(first),
         }
     }
 }
@@ -357,7 +344,7 @@ where
         started = true;
         if req.status() == RequestStatus::Complete
             && let Some(fb) = req.buffer::<MemoryMappedFrameBuffer<FrameBuffer>>(&stream)
-            && let Some(frame) = decode(&layout, &used_planes(fb))
+            && let Some(frame) = layout.decode(&used_planes(fb))
         {
             on_frame(upright(frame, layout.orientation));
         }
@@ -393,6 +380,17 @@ mod tests {
         g_from_v: -0.714_136,
         b_from_u: 1.772,
     };
+
+    fn layout(encoding: Encoding) -> Layout {
+        Layout {
+            encoding,
+            width: 2,
+            height: 2,
+            stride: 0,
+            orientation: Orientation::Rotate0,
+            yuv: FULL_601,
+        }
+    }
 
     #[test]
     fn full_601_matches_the_formula() {
@@ -430,7 +428,8 @@ mod tests {
     #[test]
     fn yuyv_grey_stays_grey() {
         let mid_grey_pair = [128, 128, 128, 128];
-        let rgb = yuyv_to_rgb(&FULL_601, 2, 1, 0, &mid_grey_pair).unwrap();
+        let layout = Layout { height: 1, ..layout(Encoding::Yuyv) };
+        let rgb = layout.yuyv_to_rgb(&mid_grey_pair).unwrap();
         assert_eq!(rgb.as_raw(), &[128, 128, 128, 128, 128, 128]);
     }
 
@@ -438,17 +437,19 @@ mod tests {
     fn yuyv_skips_line_padding() {
         let two_lines_padded_with_white =
             [16, 128, 16, 128, 255, 255, 255, 255, 235, 128, 235, 128, 255, 255, 255, 255];
-        let rgb = yuyv_to_rgb(&FULL_601, 2, 2, 8, &two_lines_padded_with_white).unwrap();
+        let layout = Layout { stride: 8, ..layout(Encoding::Yuyv) };
+        let rgb = layout.yuyv_to_rgb(&two_lines_padded_with_white).unwrap();
         assert_eq!(rgb.as_raw(), &[16, 16, 16, 16, 16, 16, 235, 235, 235, 235, 235, 235]);
         let cut_off_in_last_line = &two_lines_padded_with_white[..9];
-        assert!(yuyv_to_rgb(&FULL_601, 2, 2, 8, cut_off_in_last_line).is_none());
+        assert!(layout.yuyv_to_rgb(cut_off_in_last_line).is_none());
     }
 
     #[test]
     fn nv12_shares_chroma_between_two_rows() {
         let luma = [16, 235, 0, 0, 235, 16, 0, 0];
         let chroma = [128, 128, 0, 0];
-        let rgb = nv12_to_rgb(&FULL_601, 2, 2, 4, &luma, &chroma).unwrap();
+        let rgb =
+            Layout { stride: 4, ..layout(Encoding::Nv12) }.nv12_to_rgb(&luma, &chroma).unwrap();
         assert_eq!(rgb.as_raw(), &[16, 16, 16, 235, 235, 235, 235, 235, 235, 16, 16, 16]);
     }
 
@@ -463,17 +464,27 @@ mod tests {
             yuv: FULL_601,
         };
         let frame = [50, 60, 70, 80, 128, 128];
-        let rgb = decode(&layout, &[&frame]).unwrap();
+        let rgb = layout.decode(&[&frame]).unwrap();
         assert_eq!(rgb.as_raw(), &[50, 50, 50, 60, 60, 60, 70, 70, 70, 80, 80, 80]);
     }
 
     #[test]
     fn packed_formats_pick_the_right_channels() {
         let rgb888_in_memory_order = [3, 2, 1, 6, 5, 4];
-        let rgb = packed_to_rgb(2, 1, 0, 3, [2, 1, 0], &rgb888_in_memory_order).unwrap();
+        let rgb = Layout {
+            height: 1,
+            ..layout(Encoding::Packed { bytes_per_pixel: 3, rgb_offsets: [2, 1, 0] })
+        }
+        .packed_to_rgb(&rgb888_in_memory_order)
+        .unwrap();
         assert_eq!(rgb.as_raw(), &[1, 2, 3, 4, 5, 6]);
         let xbgr8888_in_memory_order = [1, 2, 3, 255, 4, 5, 6, 255];
-        let rgb = packed_to_rgb(2, 1, 0, 4, [0, 1, 2], &xbgr8888_in_memory_order).unwrap();
+        let rgb = Layout {
+            height: 1,
+            ..layout(Encoding::Packed { bytes_per_pixel: 4, rgb_offsets: [0, 1, 2] })
+        }
+        .packed_to_rgb(&xbgr8888_in_memory_order)
+        .unwrap();
         assert_eq!(rgb.as_raw(), &[1, 2, 3, 4, 5, 6]);
     }
 

@@ -1,7 +1,7 @@
 use crate::{
     cfg::Desktop,
     home::{Home, HomeCmd},
-    kconfig::KConfigEntry as Entry,
+    kconfig::{KConfigEntry as Entry, KConfigKey as Key},
     prelude::*,
 };
 
@@ -130,28 +130,34 @@ impl A11y {
     pub fn session_entries(&self) -> Vec<Entry> {
         let kwin_filter_mode = self.color_filter.checked_sub(1);
         vec![
-            Entry::bool("kaccessrc", "Keyboard", "StickyKeys", self.sticky_keys),
-            Entry::bool("kaccessrc", "Keyboard", "SlowKeys", self.slow_keys),
-            Entry::bool("kaccessrc", "Keyboard", "BounceKeys", self.bounce_keys),
+            Entry::bool(
+                Key { file: "kaccessrc", group: "Keyboard", key: "StickyKeys" },
+                self.sticky_keys,
+            ),
+            Entry::bool(
+                Key { file: "kaccessrc", group: "Keyboard", key: "SlowKeys" },
+                self.slow_keys,
+            ),
+            Entry::bool(
+                Key { file: "kaccessrc", group: "Keyboard", key: "BounceKeys" },
+                self.bounce_keys,
+            ),
             Entry::value(
-                "kdeglobals",
-                "KDE",
-                "AnimationDurationFactor",
+                Key { file: "kdeglobals", group: "KDE", key: "AnimationDurationFactor" },
                 self.reduce_motion.then_some("0"),
             ),
             Entry::bool(
-                "kwinrc",
-                "Plugins",
-                "colorblindnesscorrectionEnabled",
+                Key { file: "kwinrc", group: "Plugins", key: "colorblindnesscorrectionEnabled" },
                 kwin_filter_mode.is_some(),
             ),
             Entry::value(
-                "kwinrc",
-                "Effect-colorblindnesscorrection",
-                "Mode",
+                Key { file: "kwinrc", group: "Effect-colorblindnesscorrection", key: "Mode" },
                 kwin_filter_mode.map(|mode| mode.to_string()),
             ),
-            Entry::bool("kwinrc", "Plugins", "dwellclickerEnabled", self.dwell_click),
+            Entry::bool(
+                Key { file: "kwinrc", group: "Plugins", key: "dwellclickerEnabled" },
+                self.dwell_click,
+            ),
         ]
     }
 
@@ -168,7 +174,10 @@ impl A11y {
             reduce_motion: true,
             color_filter: 1,
         };
-        all.user_entries().into_iter().map(|e| Entry::delete(e.file, e.group, e.key)).collect()
+        all.user_entries()
+            .into_iter()
+            .map(|e| Entry::delete(Key { file: e.file, group: e.group, key: e.key }))
+            .collect()
     }
 
     fn user_entries(&self) -> Vec<Entry> {
@@ -180,11 +189,12 @@ impl A11y {
             return vec![];
         }
         let mut entries = self.session_entries();
-        entries.push(Entry::bool("kaccessrc", "ScreenReader", "Enabled", self.screen_reader));
+        entries.push(Entry::bool(
+            Key { file: "kaccessrc", group: "ScreenReader", key: "Enabled" },
+            self.screen_reader,
+        ));
         entries.push(Entry::value(
-            "kwinrc",
-            "Effect-zoom",
-            "InitialZoom",
+            Key { file: "kwinrc", group: "Effect-zoom", key: "InitialZoom" },
             self.zoom.then(|| ZOOM.to_string()),
         ));
         if self.larger_text || self.legible_font {
@@ -200,17 +210,24 @@ impl A11y {
             };
             let font = qt_font_string(sans, size);
             for key in ["font", "menuFont", "toolBarFont"] {
-                entries.push(Entry::value("kdeglobals", "General", key, Some(font.clone())));
+                entries.push(Entry::value(
+                    Key { file: "kdeglobals", group: "General", key },
+                    Some(font.clone()),
+                ));
             }
             entries.push(Entry::value(
-                "kdeglobals",
-                "General",
-                "smallestReadableFont",
+                Key { file: "kdeglobals", group: "General", key: "smallestReadableFont" },
                 Some(qt_font_string(sans, size.saturating_sub(2).max(1))),
             ));
             let mono = qt_font_string(mono, size);
-            entries.push(Entry::value("kdeglobals", "General", "fixed", Some(mono)));
-            entries.push(Entry::value("kdeglobals", "WM", "activeFont", Some(font)));
+            entries.push(Entry::value(
+                Key { file: "kdeglobals", group: "General", key: "fixed" },
+                Some(mono),
+            ));
+            entries.push(Entry::value(
+                Key { file: "kdeglobals", group: "WM", key: "activeFont" },
+                Some(font),
+            ));
         }
         entries
     }
@@ -279,45 +296,41 @@ impl A11y {
     }
 
     fn xfconf_commands(&self) -> Vec<Vec<String>> {
-        use crate::home::xfconf;
+        use crate::home::XfconfProperty;
         let font = |family: &str| format!("{family} {XFCE_DEFAULT_FONT_SIZE}");
         let (sans, mono) = (font(LEGIBLE_SANS), font(LEGIBLE_MONO));
         let title = format!("{LEGIBLE_SANS} Bold {}", XFCE_DEFAULT_FONT_SIZE - 1);
         vec![
-            xfconf(
-                "xfce4-session",
-                "/general/StartAssistiveTechnologies",
-                "bool",
-                flag(self.screen_reader),
-            ),
-            xfconf("accessibility", "/StickyKeys", "bool", flag(self.sticky_keys)),
-            xfconf("accessibility", "/SlowKeys", "bool", flag(self.slow_keys)),
-            xfconf("accessibility", "/BounceKeys", "bool", flag(self.bounce_keys)),
-            xfconf(
-                "xsettings",
-                "/Xft/DPI",
-                "int",
-                self.larger_text.then_some(XFCE_LARGER_TEXT_DPI),
-            ),
-            xfconf(
-                "xsettings",
-                "/Gtk/FontName",
-                "string",
-                self.legible_font.then_some(sans.as_str()),
-            ),
-            xfconf(
-                "xsettings",
-                "/Gtk/MonospaceFontName",
-                "string",
-                self.legible_font.then_some(mono.as_str()),
-            ),
-            xfconf(
-                "xfwm4",
-                "/general/title_font",
-                "string",
-                self.legible_font.then_some(title.as_str()),
-            ),
-            xfconf("xsettings", "/Gtk/EnableAnimations", "bool", flag(!self.reduce_motion)),
+            XfconfProperty {
+                channel: "xfce4-session",
+                property: "/general/StartAssistiveTechnologies",
+                kind: "bool",
+            }
+            .command(flag(self.screen_reader)),
+            XfconfProperty { channel: "accessibility", property: "/StickyKeys", kind: "bool" }
+                .command(flag(self.sticky_keys)),
+            XfconfProperty { channel: "accessibility", property: "/SlowKeys", kind: "bool" }
+                .command(flag(self.slow_keys)),
+            XfconfProperty { channel: "accessibility", property: "/BounceKeys", kind: "bool" }
+                .command(flag(self.bounce_keys)),
+            XfconfProperty { channel: "xsettings", property: "/Xft/DPI", kind: "int" }
+                .command(self.larger_text.then_some(XFCE_LARGER_TEXT_DPI)),
+            XfconfProperty { channel: "xsettings", property: "/Gtk/FontName", kind: "string" }
+                .command(self.legible_font.then_some(sans.as_str())),
+            XfconfProperty {
+                channel: "xsettings",
+                property: "/Gtk/MonospaceFontName",
+                kind: "string",
+            }
+            .command(self.legible_font.then_some(mono.as_str())),
+            XfconfProperty { channel: "xfwm4", property: "/general/title_font", kind: "string" }
+                .command(self.legible_font.then_some(title.as_str())),
+            XfconfProperty {
+                channel: "xsettings",
+                property: "/Gtk/EnableAnimations",
+                kind: "bool",
+            }
+            .command(flag(!self.reduce_motion)),
         ]
     }
 

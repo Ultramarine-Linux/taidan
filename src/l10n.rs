@@ -1,9 +1,16 @@
 //! Runtime l10n module.
+mod keymap;
+mod search;
+
 use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
 use i18n_embed::{FileSystemAssets, LanguageLoader as _, unic_langid::LanguageIdentifier};
 use icu::experimental::displaynames as dn;
 use itertools::Itertools;
 use parking_lot::RwLock;
+use search::Searchable;
+pub use search::fold_search;
+#[cfg(test)]
+use search::matches;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
@@ -210,142 +217,6 @@ fn display_hdl<T>(
     })
 }
 
-struct KeymapReq {
-    layout: String,
-    variant: Option<String>,
-    also_system: bool,
-}
-
-impl KeymapReq {
-    fn merge(self, newer: Self) -> Self {
-        Self { also_system: self.also_system || newer.also_system, ..newer }
-    }
-
-    fn apply(self, ui: &slint::Weak<crate::ui::AppWindow>) {
-        let Self { layout, variant, also_system } = self;
-        let saved = crate::RT
-            .block_on(libtaidan::i18n::set_keymap(None, &layout, variant.as_deref(), also_system))
-            .inspect_err(|e| tracing::error!(?e, layout, ?variant, "cannot set keymap"))
-            .unwrap_or(true);
-        if also_system {
-            crate::ui::on_ui(ui, move |ui| {
-                use slint::ComponentHandle as _;
-                ui.global::<crate::ui::Lang<'_>>().set_keymap_not_saved(!saved);
-            });
-        }
-    }
-}
-
-fn save_keymap_without_applying(layout: &str, variant: Option<&str>) {
-    let mut settings = crate::SETTINGS.write();
-    layout.clone_into(&mut settings.kb_layout);
-    settings.kb_variant = variant.map(ToOwned::to_owned);
-}
-
-struct KeymapSetter(std::sync::mpsc::Sender<KeymapReq>);
-
-impl KeymapSetter {
-    fn new(ui: slint::Weak<crate::ui::AppWindow>) -> Self {
-        Self(crate::ui::latest_worker(KeymapReq::merge, move |req: KeymapReq| req.apply(&ui)))
-    }
-
-    fn set(
-        &self,
-        lang: &crate::ui::Lang<'_>,
-        layout: &str,
-        variant: Option<&str>,
-        also_system: bool,
-    ) {
-        save_keymap_without_applying(layout, variant);
-        if also_system {
-            crate::SETTINGS.write().kb_picked = true;
-        }
-        let req = KeymapReq {
-            layout: layout.to_owned(),
-            variant: variant.map(ToOwned::to_owned),
-            also_system,
-        };
-        if let Err(e) = self.0.send(req) {
-            tracing::error!(?e, "keymap worker is gone");
-        }
-        lang.set_latin_fallback(has_latin_fallback(layout, variant));
-    }
-}
-
-fn has_latin_fallback(layout: &str, variant: Option<&str>) -> bool {
-    libtaidan::i18n::XkbKeymap::new(layout, variant).has_latin_fallback()
-}
-
-fn first_of_comma_list(list: &str) -> Option<String> {
-    let first = list.split(',').next().unwrap_or_default().trim();
-    (!first.is_empty()).then(|| first.to_owned())
-}
-
-fn system_keymap() -> Option<(String, Option<String>)> {
-    let km = crate::RT.block_on(libtaidan::i18n::XkbKeymap::system())?;
-    let keymap = first_of_comma_list(&km.layouts).map(|l| (l, first_of_comma_list(&km.variants)));
-    tracing::debug!(?keymap, "System keymap");
-    keymap
-}
-
-const LATIN_GREEK_CYRILLIC_COMBINING_DIACRITICS: std::ops::RangeInclusive<char> =
-    '\u{300}'..='\u{36f}';
-
-#[must_use]
-pub fn fold_search(text: &str) -> String {
-    use icu::normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
-    let lower = text.to_lowercase();
-    let stripped = DecomposingNormalizerBorrowed::new_nfd()
-        .normalize(&lower)
-        .chars()
-        .filter(|c| !LATIN_GREEK_CYRILLIC_COMBINING_DIACRITICS.contains(c))
-        .collect::<String>();
-    ComposingNormalizerBorrowed::new_nfc().normalize(&stripped).into_owned()
-}
-
-fn matches(folded_query: &str, haystacks: impl IntoIterator<Item = impl AsRef<str>>) -> bool {
-    folded_query.is_empty()
-        || haystacks.into_iter().any(|h| fold_search(h.as_ref()).contains(folded_query))
-}
-
-type Filter<T> = Box<dyn Fn(&T) -> bool>;
-
-struct Searchable<T: Clone + 'static> {
-    query: Rc<RefCell<String>>,
-    source: Rc<slint::VecModel<T>>,
-    filtered: Rc<slint::FilterModel<Rc<slint::VecModel<T>>, Filter<T>>>,
-}
-
-impl<T: Clone + 'static> Searchable<T> {
-    fn new(items: Vec<T>, haystacks: impl Fn(&T) -> Vec<slint::SharedString> + 'static) -> Self {
-        let query = Rc::new(RefCell::new(String::new()));
-        let source = Rc::new(slint::VecModel::from(items));
-        let filter: Filter<T> = {
-            let query = Rc::clone(&query);
-            Box::new(move |item| {
-                let query = query.borrow();
-                query.is_empty() || matches(&query, haystacks(item))
-            })
-        };
-        let filtered = Rc::new(slint::FilterModel::new(Rc::clone(&source), filter));
-        Self { query, source, filtered }
-    }
-
-    fn model(&self) -> slint::ModelRc<T> {
-        slint::ModelRc::from(Rc::clone(&self.filtered))
-    }
-
-    fn search(&self, query: &str) {
-        *self.query.borrow_mut() = fold_search(query);
-        self.filtered.reset();
-    }
-
-    fn replace_items(&self, items: Vec<T>) {
-        self.query.borrow_mut().clear();
-        self.source.set_vec(items);
-    }
-}
-
 fn strip_legacy_tt_tags(translated: &str) -> String {
     translated.replace("<tt>", "").replace("</tt>", "")
 }
@@ -399,7 +270,7 @@ pub fn initialize_ui(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::L
             });
         }
     });
-    init_keymaps(ui, lang);
+    keymap::initialize(ui, lang);
 }
 
 fn init_language_list(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::Lang<'_>) {
@@ -428,99 +299,6 @@ fn init_language_list(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::
             *query_lang.borrow_mut() =
                 ui.upgrade().map(|ui| ui.global::<crate::ui::Lang<'_>>().get_current_language());
             languages.search(&q);
-        }
-    });
-}
-
-fn sorted_keymaps() -> Vec<crate::ui::Keymap> {
-    use crate::ui::{Keymap, KeymapVariant};
-    use slint::{ModelRc, ToSharedString, VecModel};
-    libtaidan::i18n::LAYOUTS
-        .entries()
-        .map(|(id, layout)| Keymap {
-            id: id.to_shared_string(),
-            name: layout.name.to_shared_string(),
-            variants: ModelRc::new(
-                layout
-                    .variants
-                    .entries()
-                    .map(|(id, name)| KeymapVariant {
-                        id: id.to_shared_string(),
-                        name: name.to_shared_string(),
-                    })
-                    .sorted_by(|a, b| a.name.cmp(&b.name))
-                    .collect::<VecModel<_>>(),
-            ),
-        })
-        .sorted_by_key(|km| (km.id != "us", km.name.clone()))
-        .collect_vec()
-}
-
-fn init_keymaps(ui: &slint::Weak<crate::ui::AppWindow>, lang: &crate::ui::Lang<'_>) {
-    use crate::ui::{Keymap, KeymapVariant};
-    use slint::{ComponentHandle, Model};
-    let keymaps = sorted_keymaps();
-    let system = system_keymap();
-    let initial = system
-        .as_ref()
-        .and_then(|(layout, _)| keymaps.iter().find(|km| km.id == layout.as_str()))
-        .or_else(|| keymaps.first())
-        .expect("no keymaps")
-        .clone();
-    let initial_variant = system
-        .and_then(|(layout, variant)| (layout == initial.id.as_str()).then_some(variant)?)
-        .and_then(|variant| initial.variants.iter().find(|v| v.id == variant.as_str()))
-        .unwrap_or_default();
-
-    let keymaps = Searchable::new(keymaps, |km: &Keymap| vec![km.id.clone(), km.name.clone()]);
-    lang.set_keymaps(keymaps.model());
-    lang.on_filter_keymaps(move |q| keymaps.search(&q));
-
-    let variants =
-        Rc::new(Searchable::new(initial.variants.iter().collect(), |v: &KeymapVariant| {
-            vec![v.id.clone(), v.name.clone()]
-        }));
-    lang.set_variants(variants.model());
-    lang.on_filter_variants({
-        let variants = Rc::clone(&variants);
-        move |q| variants.search(&q)
-    });
-
-    let setter = Rc::new(KeymapSetter::new(ui.clone()));
-    let initial_variant_id =
-        (!initial_variant.id.is_empty()).then_some(initial_variant.id.as_str());
-    if crate::install::is_dev_session() {
-        save_keymap_without_applying(&initial.id, initial_variant_id);
-        lang.set_latin_fallback(has_latin_fallback(&initial.id, initial_variant_id));
-    } else {
-        // KWin doesn't follow the system's layout
-        setter.set(lang, &initial.id, initial_variant_id, false);
-    }
-    lang.set_current_keymap(initial);
-    lang.set_current_variant(initial_variant);
-    lang.on_select_keymap({
-        let (ui, setter) = (ui.clone(), Rc::clone(&setter));
-        move |km| {
-            let Some(ui) = ui.upgrade() else { return };
-            let lang = ui.global::<crate::ui::Lang<'_>>();
-            if km.id == lang.get_current_keymap().id {
-                return;
-            }
-            variants.replace_items(km.variants.iter().collect());
-            lang.set_current_variant(KeymapVariant::default());
-            setter.set(&lang, &km.id, None, true);
-            lang.set_current_keymap(km);
-        }
-    });
-    lang.on_select_variant({
-        let ui = ui.clone();
-        move |variant| {
-            let Some(ui) = ui.upgrade() else { return };
-            let lang = ui.global::<crate::ui::Lang<'_>>();
-            let layout = lang.get_current_keymap().id;
-            let id = (!variant.id.is_empty()).then_some(variant.id.as_str());
-            setter.set(&lang, &layout, id, true);
-            lang.set_current_variant(variant);
         }
     });
 }

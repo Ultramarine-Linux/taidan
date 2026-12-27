@@ -51,7 +51,7 @@ pub(super) async fn run(
 ) -> Res<()> {
     if let Some(ids) = settings.tweaks.ids() {
         tracing::info!(?ids, "Applying tweaks");
-        apply_tweaks(settings, cfg, ids, callback).await?;
+        TweakSelection { settings, cfg, wanted_on: ids }.apply(callback).await?;
     } else {
         tracing::warn!("the settings don't say which tweaks to turn on, leaving them as they are");
     }
@@ -102,45 +102,51 @@ pub(super) async fn pre(
     Ok(())
 }
 
-async fn apply_tweaks(
-    settings: &crate::settings::Settings,
-    cfg: &crate::cfg::Config,
-    wanted_on: &[String],
-    callback: &impl crate::Callback,
-) -> Res<()> {
-    let sett = crate::tweaks::settings_json(settings)?;
-    let mut recorded = crate::tweaks::recorded_on();
-    let tweaks = crate::tweaks::available(super::can_use_dnf(cfg).await).await;
-    tracing::debug!(?recorded, available = tweaks.len(), "Tweaks state");
-    for tweak in tweaks {
-        let id = tweak.id().to_string_lossy().into_owned();
-        let started = format!("{}{id}", crate::tweaks::STARTED);
-        let on = wanted_on.contains(&id);
-        let partly_applied = recorded.contains(&started);
-        if !partly_applied && on == recorded.contains(&id) {
-            tracing::debug!(id, on, "tweak already in the wanted state");
-            continue;
-        }
-        if on && settings.nointernet && tweak.needs_internet {
-            tracing::info!(id, "skipping tweak that needs the internet");
-            if partly_applied && tweak.run(&sett, false, callback).await {
-                recorded.retain(|r| *r != started);
-                persist_record(&recorded).await;
+/// Desired tweak state together with the setup policy needed to apply it.
+struct TweakSelection<'a> {
+    settings: &'a crate::settings::Settings,
+    cfg: &'a crate::cfg::Config,
+    wanted_on: &'a [String],
+}
+
+impl TweakSelection<'_> {
+    async fn apply(self, callback: &impl crate::Callback) -> Res<()> {
+        let Self { settings, cfg, wanted_on } = self;
+        let sett = crate::tweaks::settings_json(settings)?;
+        let mut recorded = crate::tweaks::recorded_on();
+        let tweaks = crate::tweaks::available(super::can_use_dnf(cfg).await).await;
+        tracing::debug!(?recorded, available = tweaks.len(), "Tweaks state");
+        for tweak in tweaks {
+            let id = tweak.id().to_string_lossy().into_owned();
+            let started = format!("{}{id}", crate::tweaks::STARTED);
+            let on = wanted_on.contains(&id);
+            let partly_applied = recorded.contains(&started);
+            if !partly_applied && on == recorded.contains(&id) {
+                tracing::debug!(id, on, "tweak already in the wanted state");
+                continue;
             }
-            continue;
+            if on && settings.nointernet && tweak.needs_internet {
+                tracing::info!(id, "skipping tweak that needs the internet");
+                if partly_applied && tweak.run(&sett, false, callback).await {
+                    recorded.retain(|r| *r != started);
+                    persist_record(&recorded).await;
+                }
+                continue;
+            }
+            recorded.retain(|r| *r != id && *r != started);
+            if on {
+                persist_record(&[recorded.as_slice(), std::slice::from_ref(&started)].concat())
+                    .await;
+            }
+            if !tweak.run(&sett, on, callback).await {
+                recorded.push(started);
+            } else if on {
+                recorded.push(id);
+            }
+            persist_record(&recorded).await;
         }
-        recorded.retain(|r| *r != id && *r != started);
-        if on {
-            persist_record(&[recorded.as_slice(), std::slice::from_ref(&started)].concat()).await;
-        }
-        if !tweak.run(&sett, on, callback).await {
-            recorded.push(started);
-        } else if on {
-            recorded.push(id);
-        }
-        persist_record(&recorded).await;
+        Ok(())
     }
-    Ok(())
 }
 
 async fn persist_record(ids: &[String]) {
@@ -163,6 +169,7 @@ async fn video_group_exists() -> bool {
         .is_ok_and(|groups| groups.lines().any(|l| l.starts_with("video:")))
 }
 
+// TODO: unhardcode
 pub(crate) const LANGPACK_PREFIXES: [&str; 3] =
     ["ultramarine-langpacks-", "langpacks-", "glibc-langpack-"];
 

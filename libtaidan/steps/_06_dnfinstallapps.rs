@@ -51,7 +51,9 @@ pub(super) async fn run(
     if pkgs.iter().any(|pkg| codecs.contains(&pkg.as_str())) {
         swap_ffmpeg(sender).await;
     }
-    super::flatpaks_and_packages(sender, &settings.actions[2], pkgs, false).await?;
+    super::PackageSelection { refs: &settings.actions[2], pkgs, download_only: false }
+        .install(sender)
+        .await?;
     if dnf {
         for script in &settings.actions[3] {
             super::root(crate::helper::RunScript { script: script.clone() }.into())

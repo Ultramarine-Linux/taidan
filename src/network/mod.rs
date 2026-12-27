@@ -22,7 +22,7 @@ mod state;
 mod tests;
 mod transaction;
 
-use browse::browse;
+use browse::{BrowseRequest, FileFilter};
 use certs::is_pkcs12;
 use hostname::device_hostname;
 use nm::{FAILED, FAILED_IP, Failure, KeyMgmt, PROXY_FAILED};
@@ -373,7 +373,10 @@ pub fn initialize_ui(ui: &slint::Weak<AppWindow>, net: &Network<'_>) {
     init_helpers(net);
     net.on_browse({
         let ui = ui.clone();
-        move |dir, pac, all| browse(&ui, &dir, pac, all)
+        move |dir, pac, all| {
+            BrowseRequest { directory: dir.to_string(), filter: FileFilter::from_flags(pac, all) }
+                .run(&ui);
+        }
     });
     net.on_refresh(fwd!(worker, || Cmd::Refresh));
     net.on_enable_wifi(fwd!(worker, || Cmd::EnableWifi));
