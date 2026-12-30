@@ -91,29 +91,36 @@ pub(crate) async fn can_use_dnf(cfg: &crate::cfg::Config) -> bool {
     !cfg.skip_dnf() && !is_ostree().await
 }
 
-async fn flatpaks_and_packages<C: crate::Callback>(
-    callback: &C,
-    refs: &[String],
-    pkgs: &[String],
+/// Independent Flatpak and DNF selections for a download or installation stage.
+struct PackageSelection<'a> {
+    refs: &'a [String],
+    pkgs: &'a [String],
     download_only: bool,
-) -> Res<()> {
-    let flatpaks = async {
-        if refs.is_empty() {
-            return Ok(());
-        }
-        let verb = crate::helper::FlatpakInstall { refs: refs.to_vec(), download_only }.into();
-        crate::dnf::run_logged(callback, "flatpak", &verb, &[], |_| {}).await
-    };
-    let packages = async {
-        if pkgs.is_empty() {
-            return Ok(());
-        }
-        let verb = crate::helper::DnfExtras { pkgs: pkgs.to_vec(), download_only }.into();
-        crate::dnf::handle_dnf(callback, verb).await
-    };
-    // flatpak and dnf don't affect each other, and neither is cancelled when the other fails
-    let (flatpaks, packages) = futures::future::join(flatpaks, packages).await;
-    flatpaks.and(packages)
+}
+
+impl PackageSelection<'_> {
+    async fn install<C: crate::Callback>(self, callback: &C) -> Res<()> {
+        let Self { refs, pkgs, download_only } = self;
+        let flatpaks = async {
+            if refs.is_empty() {
+                return Ok(());
+            }
+            let verb = crate::helper::FlatpakInstall { refs: refs.to_vec(), download_only }.into();
+            crate::dnf::LoggedCommand { name: "flatpak", verb: &verb, input: &[] }
+                .run(callback, |_| {})
+                .await
+        };
+        let packages = async {
+            if pkgs.is_empty() {
+                return Ok(());
+            }
+            let verb = crate::helper::DnfExtras { pkgs: pkgs.to_vec(), download_only }.into();
+            crate::dnf::handle_dnf(callback, verb).await
+        };
+        // flatpak and dnf don't affect each other, and neither is cancelled when the other fails
+        let (flatpaks, packages) = futures::future::join(flatpaks, packages).await;
+        flatpaks.and(packages)
+    }
 }
 
 #[repr(u8)]

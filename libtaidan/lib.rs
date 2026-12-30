@@ -174,71 +174,7 @@ async fn clear_tweaks_record() {
     }
 }
 
-async fn spawn(
-    mut cmd: tokio::process::Command,
-    name: &'static str,
-    input: Option<&[u8]>,
-    stdout: impl Into<std::process::Stdio>,
-    stderr: impl Into<std::process::Stdio>,
-) -> Res<tokio::process::Child> {
-    use std::process::Stdio;
-    use tokio::io::AsyncWriteExt;
-    cmd.stdout(stdout).stderr(stderr);
-    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
-    let program = cmd.as_std().get_program().to_string_lossy().into_owned();
-    let mut child = cmd
-        .spawn()
-        .inspect_err(|e| crate::command::report_spawn_error(&program, e))
-        .map_err(Err::_fail_to_run(name))?;
-    if let Some(input) = input
-        && let Some(mut stdin) = child.stdin.take()
-        && let Err(e) = stdin.write_all(input).await
-    {
-        tracing::error!(?e, name, "cannot write to stdin");
-    }
-    Ok(child)
-}
-
-pub(crate) async fn spawn_helper(
-    verb: &Verb,
-    input: &[u8],
-    stdout: impl Into<std::process::Stdio>,
-    stderr: impl Into<std::process::Stdio>,
-) -> Res<tokio::process::Child> {
-    let request = helper::stdin(verb, input)?;
-    spawn(helper::command(verb), verb.name(), Some(&request), stdout, stderr).await
-}
-
-async fn run_cmd(
-    cmd: tokio::process::Command,
-    name: &'static str,
-    input: Option<&[u8]>,
-) -> Res<Vec<u8>> {
-    use std::process::Stdio;
-    let started = std::time::Instant::now();
-    let child = spawn(cmd, name, input, Stdio::piped(), Stdio::piped()).await?;
-    let p = child.wait_with_output().await.map_err(Err::_fail_to_run(name))?;
-    let elapsed = started.elapsed();
-    let output =
-        format!("{}{}", String::from_utf8_lossy(&p.stdout), String::from_utf8_lossy(&p.stderr));
-    crate::command::report_exit(name, p.status, &output);
-    log_output(name, "stdout", &p.stdout);
-    log_output(name, "stderr", &p.stderr);
-    if !p.status.success() {
-        let e = Err::program_fail(name, &p);
-        tracing::warn!(name, rc = ?p.status.code(), ?elapsed, "command failed");
-        return Err(e);
-    }
-    tracing::debug!(name, ?elapsed, "command succeeded");
-    Ok(p.stdout)
-}
-
-fn log_output(name: &str, stream: &str, output: &[u8]) {
-    for line in String::from_utf8_lossy(output).lines().filter(|l| !l.trim().is_empty()) {
-        tracing::debug!("{name} {stream}: {line}");
-    }
-}
-
+pub(crate) mod process;
 pub use helper::Verb;
 
 pub async fn root(verb: Verb) -> Res<()> {
@@ -262,7 +198,14 @@ async fn run_helper(verb: &Verb, input: &[u8]) -> Res<Vec<u8>> {
     tracing::info!(verb = verb.name(), "Running taidan-helper");
     tracing::debug!(?verb, "taidan-helper request");
     let request = helper::stdin(verb, input)?;
-    let run = || run_cmd(helper::command(verb), verb.name(), Some(&request));
+    let run = || {
+        process::CommandRequest {
+            command: helper::command(verb),
+            name: verb.name(),
+            input: Some(&request),
+        }
+        .run()
+    };
     for (attempt, backoff) in PKEXEC_RETRY_BACKOFF.into_iter().enumerate() {
         match run().await {
             Err(e) if pkexec_refused(&e) => {
@@ -285,7 +228,7 @@ pub(crate) async fn run_here(argv: &[String], input: Option<&[u8]>) -> Res<()> {
     let Some((name, args)) = argv.split_first() else { return Ok(()) };
     let mut cmd = tokio::process::Command::new(name);
     cmd.args(args);
-    run_cmd(cmd, "as-user", input).await.map(drop)
+    process::CommandRequest { command: cmd, name: "as-user", input }.run().await.map(drop)
 }
 
 pub async fn as_user(

@@ -14,6 +14,7 @@ pub static TWEAKS: LazyLock<Box<[Tweak]>> = LazyLock::new(|| {
     tweaks
 });
 
+// TODO: v2: remove secure_boot & can_use_dnf
 pub async fn available(can_use_dnf: bool) -> Vec<&'static Tweak> {
     let secure_boot = crate::steps::secure_boot_enforced().await;
     futures::future::join_all(TWEAKS.iter().map(|t| async move {
@@ -68,7 +69,10 @@ pub struct Tweak {
     pub ftl_name: String,
     #[serde(alias = "desc")]
     pub ftl_desc: String,
+    // NOTE: v2: with the introduction of `condition`, needs should be determined by the tweak.
+    // TODO: v2: remove needs
     pub needs_internet: bool,
+    // TODO: v2: remove needs
     pub needs_dnf: bool,
 }
 
@@ -119,10 +123,12 @@ impl Tweak {
         Ok(tweak)
     }
 
+    // TODO: v2: inline condition_allows, remove can_use_dnf & secure_boot
     async fn is_available(&self, can_use_dnf: bool, secure_boot: Option<bool>) -> bool {
         (!self.needs_dnf || can_use_dnf) && self.condition_allows(secure_boot).await
     }
 
+    // TODO: v2: remove secure_boot
     async fn condition_allows(&self, secure_boot: Option<bool>) -> bool {
         match tokio::fs::metadata(self.path.join("condition")).await {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return true,
@@ -132,6 +138,7 @@ impl Tweak {
             }
             Ok(_) => {}
         }
+        // TODO: v2: pass in as json into stdin
         let secure_boot = match secure_boot {
             Some(false) => "0",
             Some(true) => "1",
@@ -263,7 +270,8 @@ impl Tweak {
         let id = self.id().to_string_lossy().into_owned();
         tracing::info!(id, on, "Running tweak");
         let verb = crate::helper::RunTweak { id, on }.into();
-        match crate::dnf::run_logged(callback, "tweak", &verb, settings, |_| {}).await {
+        let command = crate::dnf::LoggedCommand { name: "tweak", verb: &verb, input: settings };
+        match command.run(callback, |_| {}).await {
             Ok(()) => true,
             Err(err) => {
                 tracing::error!(?err, "tweak failed");

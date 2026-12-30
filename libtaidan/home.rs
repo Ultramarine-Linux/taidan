@@ -128,13 +128,24 @@ pub(crate) fn gsettings(schema: &str, key: &str, value: Option<&str>) -> Vec<Str
 
 const XFCONF_CREATE_IF_MISSING: &str = "-n";
 
-pub(crate) fn xfconf(channel: &str, property: &str, ty: &str, value: Option<&str>) -> Vec<String> {
-    let mut cmd = vec!["dbus-run-session", "--", "xfconf-query", "-c", channel, "-p", property];
-    match value {
-        Some(value) => cmd.extend([XFCONF_CREATE_IF_MISSING, "-t", ty, "-s", value]),
-        None => cmd.push("-r"),
+/// Location and value type of an XFCE configuration property.
+pub(crate) struct XfconfProperty<'a> {
+    pub channel: &'a str,
+    pub property: &'a str,
+    pub kind: &'a str,
+}
+
+impl XfconfProperty<'_> {
+    /// Build a setter or reset command for this property.
+    pub(crate) fn command(self, value: Option<&str>) -> Vec<String> {
+        let Self { channel, property, kind: ty } = self;
+        let mut cmd = vec!["dbus-run-session", "--", "xfconf-query", "-c", channel, "-p", property];
+        match value {
+            Some(value) => cmd.extend([XFCONF_CREATE_IF_MISSING, "-t", ty, "-s", value]),
+            None => cmd.push("-r"),
+        }
+        cmd.into_iter().map(str::to_owned).collect()
     }
-    cmd.into_iter().map(str::to_owned).collect()
 }
 
 const RUN_COUNTED_COMMANDS: &str = r#"
@@ -225,6 +236,42 @@ async fn home_of(user: &str) -> Res<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xfconf_properties_keep_type_and_value_with_their_location() {
+        let property =
+            || XfconfProperty { channel: "accessibility", property: "/StickyKeys", kind: "bool" };
+        assert_eq!(
+            property().command(Some("true")),
+            [
+                "dbus-run-session",
+                "--",
+                "xfconf-query",
+                "-c",
+                "accessibility",
+                "-p",
+                "/StickyKeys",
+                "-n",
+                "-t",
+                "bool",
+                "-s",
+                "true",
+            ]
+        );
+        assert_eq!(
+            property().command(None),
+            [
+                "dbus-run-session",
+                "--",
+                "xfconf-query",
+                "-c",
+                "accessibility",
+                "-p",
+                "/StickyKeys",
+                "-r",
+            ]
+        );
+    }
 
     #[test]
     fn homed_script_quotes_and_feeds_stdin() {

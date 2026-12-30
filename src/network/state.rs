@@ -116,13 +116,14 @@ impl Nm {
                 self.connect_and_report(ssid, &password, visit);
             }
             Cmd::ConnectHidden { ssid, key_mgmt, password, visit } => {
-                self.connect_hidden(&ssid, key_mgmt, &password, visit);
+                super::connect::HiddenConnection { ssid: &ssid, key_mgmt, password: &password }
+                    .connect(self, visit);
             }
             Cmd::ConnectEnterprise { login, tls_only, visit } => {
                 self.connect_enterprise(login, tls_only, visit);
             }
             Cmd::SetProxy { url, bypass, persist, visit } => {
-                self.set_proxy(url, bypass, persist, visit);
+                super::proxy::ProxySettings { url, bypass, persist }.apply(self, visit);
             }
             Cmd::OpenPortal { proxy, visit } => self.open_portal(proxy, visit),
             Cmd::ClosePortal => self.close_portal(),

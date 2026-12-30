@@ -53,7 +53,7 @@ pub fn run() {
     });
     ui.run().expect("cannot run ui");
     crate::network::shutdown();
-    crate::a11y::shutdown();
+    crate::a11y::ORCA.shutdown();
     crate::wallpaper::shutdown();
 }
 
@@ -61,30 +61,40 @@ pub fn run() {
 /// problems the OOBE can't fix itself, like a broken config, that the distro's maintainers need to
 /// see too
 pub fn show_error(ui: &AppWindow, title: &str, body: &str) {
-    show_dialog(ui, title, body, false);
+    DialogMessage { title, body, warning: false }.show(ui);
 }
 
 /// Show a dismissible warning without turning installation into a failure.
 pub fn show_warning(ui: &AppWindow, title: &str, body: &str) {
-    show_dialog(ui, title, body, true);
+    DialogMessage { title, body, warning: true }.show(ui);
 }
 
-fn show_dialog(ui: &AppWindow, title: &str, body: &str, warning: bool) {
-    let errors = ui.global::<Errors<'_>>();
-    // Keep an earlier startup/worker error visible if another arrives before dismissal.
-    if errors.get_open() {
-        errors.set_body(format!("{}\n\n{title}\n{body}", errors.get_body()).into());
-        // A fatal error supersedes a warning; warnings never downgrade a visible error.
-        if !warning && errors.get_warn() {
-            errors.set_title(title.into());
-            errors.set_warn(false);
+/// Text and severity for a startup or worker diagnostic.
+struct DialogMessage<'a> {
+    title: &'a str,
+    body: &'a str,
+    warning: bool,
+}
+
+impl DialogMessage<'_> {
+    fn show(self, ui: &AppWindow) {
+        let Self { title, body, warning } = self;
+        let errors = ui.global::<Errors<'_>>();
+        // Keep an earlier startup/worker error visible if another arrives before dismissal.
+        if errors.get_open() {
+            errors.set_body(format!("{}\n\n{title}\n{body}", errors.get_body()).into());
+            // A fatal error supersedes a warning; warnings never downgrade a visible error.
+            if !warning && errors.get_warn() {
+                errors.set_title(title.into());
+                errors.set_warn(false);
+            }
+            return;
         }
-        return;
-    }
-    if warning {
-        errors.invoke_show_warn(title.into(), body.into());
-    } else {
-        errors.invoke_show(title.into(), body.into());
+        if warning {
+            errors.invoke_show_warn(title.into(), body.into());
+        } else {
+            errors.invoke_show(title.into(), body.into());
+        }
     }
 }
 
@@ -212,6 +222,7 @@ where
 }
 
 #[cfg(test)]
+#[allow(clippy::field_scoped_visibility_modifiers)]
 mod tests {
     use super::*;
 

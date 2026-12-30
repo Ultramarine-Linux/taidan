@@ -1,3 +1,4 @@
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant};
@@ -16,12 +17,13 @@ const ORCA_EXIT_POLL: Duration = Duration::from_secs(1);
 
 type OrcaStartNumber = u64;
 
+#[derive(Clone, Copy)]
 enum Msg {
     Opts(Opts),
     RestartOrcaInNewLanguage,
 }
 
-struct Orca {
+pub struct Orca {
     process: ChildSlot<OrcaStartNumber>,
     starts: AtomicU64,
     shut_down: AtomicBool,
@@ -29,7 +31,7 @@ struct Orca {
     worker: OnceLock<mpsc::Sender<Msg>>,
 }
 
-static ORCA: Orca = Orca {
+pub static ORCA: Orca = Orca {
     process: ChildSlot::new("orca"),
     starts: AtomicU64::new(0),
     shut_down: AtomicBool::new(false),
@@ -56,7 +58,7 @@ impl Orca {
         self.send(Msg::RestartOrcaInNewLanguage);
     }
 
-    fn shutdown(&self) {
+    pub fn shutdown(&self) {
         self.shut_down.store(true, Ordering::SeqCst);
         self.process.stop();
     }
@@ -169,15 +171,11 @@ fn set(a11y: &A11y<'_>, opts: &Opts) {
     a11y.set_color_filter(i32::from(opts.color_filter));
 }
 
-pub fn shutdown() {
-    ORCA.shutdown();
-}
-
 pub fn initialize_ui(ui: &slint::Weak<AppWindow>, a11y: &A11y<'_>) {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn({
         let ui = ui.clone();
-        move || worker(&rx, &ui)
+        move || Worker { rx, ui }.worker()
     });
     let opts = load_saved_this_boot();
     set(a11y, &opts);
@@ -212,103 +210,193 @@ fn read(a11y: &A11y<'_>) -> Opts {
     }
 }
 
-fn worker(rx: &mpsc::Receiver<Msg>, ui: &slint::Weak<AppWindow>) {
-    let bus = Connection::session().inspect_err(|e| tracing::error!(?e, "no session bus")).ok();
-    let mut applied: Option<Opts> = None;
-    let mut orca_restart_at: Option<Instant> = None;
-    loop {
-        let msg = match orca_restart_at {
-            Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
-                Ok(msg) => Some(msg),
-                Err(mpsc::RecvTimeoutError::Timeout) => None,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            },
-            None => match rx.recv() {
-                Ok(msg) => Some(msg),
-                Err(_) => break,
-            },
-        };
-        let mut latest_opts = None;
-        for msg in msg.into_iter().chain(rx.try_iter()) {
-            match msg {
-                Msg::Opts(opts) => latest_opts = Some(opts),
-                Msg::RestartOrcaInNewLanguage => {
-                    orca_restart_at = Some(Instant::now() + ORCA_RESTART_DELAY);
-                }
-            }
-        }
-        let restart_orca = orca_restart_at.is_some_and(|at| at <= Instant::now());
-        if restart_orca {
-            orca_restart_at = None;
-        }
-        let prev = applied.unwrap_or_default();
-        let Some(next) = latest_opts.or(applied) else { continue };
-        if applied != Some(next) {
+/// Desktop connection and the last processed accessibility options.
+struct State {
+    bus: Option<Connection>,
+    applied: Option<Opts>,
+}
+
+impl State {
+    /// Apply an options update, returning whether it changes Orca's enabled state.
+    fn apply(&mut self, next: Opts, ui: &slint::Weak<AppWindow>) -> bool {
+        let prev = self.applied.unwrap_or_default();
+        if self.applied != Some(next) {
             save(&next);
-            write_kwin_config(applied.as_ref(), &next);
-            if let Some(bus) = &bus {
-                apply_kwin_effects(bus, applied.is_none(), &prev, &next);
+            let change = KwinChange { previous: self.applied.as_ref(), next: &next };
+            change.write_config();
+            if let Some(bus) = &self.bus {
+                change.apply_effects(bus);
             }
         }
-        if next.screen_reader != prev.screen_reader || (restart_orca && next.screen_reader) {
-            orca_restart_at = None;
+        let changed = next.screen_reader != prev.screen_reader;
+        if changed {
             ORCA.process.stop();
             if next.screen_reader {
                 ORCA.start(ui);
             }
         }
-        applied = Some(next);
+        self.applied = Some(next);
+        changed
     }
-    ORCA.process.stop();
+
+    /// Restart Orca in the new language only if the latest options still enable it.
+    fn restart(&self, ui: &slint::Weak<AppWindow>) {
+        if self.applied.is_some_and(|opts| opts.screen_reader) {
+            ORCA.process.stop();
+            ORCA.start(ui);
+        }
+    }
+}
+
+struct Worker {
+    rx: mpsc::Receiver<Msg>,
+    ui: slint::Weak<AppWindow>,
+}
+impl Worker {
+    /// Apply queued options until a batch requests a restart, returning its latest options.
+    fn main_loop(&self, state: &mut State) -> ControlFlow<(), Option<Opts>> {
+        loop {
+            let opts = match self.rx.recv() {
+                Ok(Msg::RestartOrcaInNewLanguage) => return ControlFlow::Continue(None),
+                Ok(Msg::Opts(opts)) => opts,
+                Err(_) => return ControlFlow::Break(()),
+            };
+            let (restart, opts) =
+                self.rx.try_iter().fold((false, opts), |(restart, opts), msg| match msg {
+                    Msg::Opts(new_opts) => (restart, new_opts),
+                    Msg::RestartOrcaInNewLanguage => (true, opts),
+                });
+            if restart {
+                return ControlFlow::Continue(Some(opts));
+            }
+            state.apply(opts, &self.ui);
+        }
+    }
+
+    /// Collect the latest options and any restart requests received during the delay.
+    fn restart_batch(&self, first: Msg) -> (bool, Option<Opts>) {
+        let initial = match first {
+            Msg::Opts(opts) => (false, Some(opts)),
+            Msg::RestartOrcaInNewLanguage => (true, None),
+        };
+        self.rx.try_iter().fold(initial, |(restart, opts), msg| match msg {
+            Msg::Opts(new_opts) => (restart, Some(new_opts)),
+            Msg::RestartOrcaInNewLanguage => (true, opts),
+        })
+    }
+
+    /// Run ordinary updates separately from the language-change debounce interval.
+    fn worker(&self) {
+        let bus = Connection::session().inspect_err(|e| tracing::error!(?e, "no session bus")).ok();
+        let mut state = State { bus, applied: None };
+        while let ControlFlow::Continue(pending) = self.main_loop(&mut state)
+            && ControlFlow::Continue(()) == self.handle_restart(pending, &mut state)
+        {}
+        ORCA.process.stop();
+    }
+
+    /// Handle when restart requested.
+    fn handle_restart(&self, pending: Option<Opts>, state: &mut State) -> ControlFlow<()> {
+        let mut deadline = Instant::now() + ORCA_RESTART_DELAY;
+        if let Some(opts) = pending
+            && state.apply(opts, &self.ui)
+        {
+            // A reader toggle already stops/starts Orca and cancels the delayed restart.
+            return ControlFlow::Continue(());
+        }
+        loop {
+            let msg = match self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(msg) => msg,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    state.restart(&self.ui);
+                    break;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return ControlFlow::Break(());
+                }
+            };
+            let (restart, opts) = self.restart_batch(msg);
+            if restart {
+                deadline = Instant::now() + ORCA_RESTART_DELAY;
+            }
+            if let Some(opts) = opts
+                && state.apply(opts, &self.ui)
+            {
+                break;
+            }
+        }
+        ControlFlow::Continue(())
+    }
 }
 
 const fn forget_kwin_saved_zoom() -> libtaidan::kconfig::KConfigEntry {
-    libtaidan::kconfig::KConfigEntry::delete("kwinrc", "Effect-zoom", "InitialZoom")
+    libtaidan::kconfig::KConfigEntry::delete(libtaidan::kconfig::KConfigKey {
+        file: "kwinrc",
+        group: "Effect-zoom",
+        key: "InitialZoom",
+    })
 }
 
-fn write_kwin_config(prev: Option<&Opts>, next: &Opts) {
-    let old = prev.map_or_default(Opts::session_entries);
-    let mut entries = next.session_entries();
-    if prev.is_none() {
-        entries.push(forget_kwin_saved_zoom());
-    }
-    for entry in entries {
-        if old.contains(&entry) {
-            continue;
-        }
-        let mut kwriteconfig = std::process::Command::new("kwriteconfig6");
-        match kwriteconfig
-            .arg("--notify")
-            .args(entry.args(entry.file))
-            .status()
-            .inspect_err(|e| libtaidan::command::report_spawn_error("kwriteconfig6", e))
-        {
-            Ok(status) if status.success() => {}
-            Ok(status) => tracing::warn!(?status, ?entry, "kwriteconfig6 failed"),
-            Err(e) => tracing::warn!(?e, ?entry, "cannot run kwriteconfig6"),
-        }
-    }
+/// Previous and requested accessibility state for a KWin update.
+struct KwinChange<'a> {
+    previous: Option<&'a Opts>,
+    next: &'a Opts,
 }
 
-fn apply_kwin_effects(bus: &Connection, first: bool, prev: &Opts, next: &Opts) {
-    if first || prev.color_filter != next.color_filter {
-        let method = match (prev.color_filter, next.color_filter) {
-            (_, 0) => "unloadEffect",
-            (1.., _) if !first => "reconfigureEffect",
-            _ => "loadEffect",
-        };
-        effect(bus, method, "colorblindnesscorrection");
-    }
-    if first || prev.dwell_click != next.dwell_click {
-        effect(bus, if next.dwell_click { "loadEffect" } else { "unloadEffect" }, "dwellclicker");
-    }
-    if first || prev.zoom != next.zoom {
-        if next.zoom {
-            for _ in 0..KWIN_ZOOM_IN_PRESSES {
-                run_kwin_shortcut(bus, "view_zoom_in");
+impl KwinChange<'_> {
+    fn write_config(&self) {
+        let (prev, next) = (self.previous, self.next);
+        let old = prev.map_or_default(Opts::session_entries);
+        let mut entries = next.session_entries();
+        if prev.is_none() {
+            entries.push(forget_kwin_saved_zoom());
+        }
+        for entry in entries {
+            if old.contains(&entry) {
+                continue;
             }
-        } else {
-            run_kwin_shortcut(bus, "view_actual_size");
+            let mut kwriteconfig = std::process::Command::new("kwriteconfig6");
+            match kwriteconfig
+                .arg("--notify")
+                .args(entry.args(entry.file))
+                .status()
+                .inspect_err(|e| libtaidan::command::report_spawn_error("kwriteconfig6", e))
+            {
+                Ok(status) if status.success() => {}
+                Ok(status) => tracing::warn!(?status, ?entry, "kwriteconfig6 failed"),
+                Err(e) => tracing::warn!(?e, ?entry, "cannot run kwriteconfig6"),
+            }
+        }
+    }
+
+    fn apply_effects(&self, bus: &Connection) {
+        let first = self.previous.is_none();
+        let prev = self.previous.copied().unwrap_or_default();
+        let next = self.next;
+        if first || prev.color_filter != next.color_filter {
+            let method = match (prev.color_filter, next.color_filter) {
+                (_, 0) => "unloadEffect",
+                (1.., _) if !first => "reconfigureEffect",
+                _ => "loadEffect",
+            };
+            effect(bus, method, "colorblindnesscorrection");
+        }
+        if first || prev.dwell_click != next.dwell_click {
+            effect(
+                bus,
+                if next.dwell_click { "loadEffect" } else { "unloadEffect" },
+                "dwellclicker",
+            );
+        }
+        if first || prev.zoom != next.zoom {
+            if next.zoom {
+                for _ in 0..KWIN_ZOOM_IN_PRESSES {
+                    run_kwin_shortcut(bus, "view_zoom_in");
+                }
+            } else {
+                run_kwin_shortcut(bus, "view_actual_size");
+            }
         }
     }
 }
@@ -555,6 +643,89 @@ mod sandbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn worker(rx: mpsc::Receiver<Msg>) -> Worker {
+        Worker { rx, ui: slint::Weak::default() }
+    }
+
+    fn state() -> State {
+        State { bus: None, applied: None }
+    }
+
+    #[test]
+    fn main_loop_returns_the_latest_options_from_a_batch_requesting_restart() {
+        let (tx, rx) = mpsc::channel();
+        let first = Opts { zoom: true, ..Opts::default() };
+        let latest = Opts { color_filter: 2, ..Opts::default() };
+        let after_restart = Opts { screen_reader: true, ..Opts::default() };
+        for msg in [
+            Msg::Opts(first),
+            Msg::Opts(latest),
+            Msg::RestartOrcaInNewLanguage,
+            Msg::Opts(after_restart),
+        ] {
+            tx.send(msg).unwrap();
+        }
+        let worker = worker(rx);
+        let mut state = state();
+        assert_eq!(worker.main_loop(&mut state), ControlFlow::Continue(Some(after_restart)));
+        assert_eq!(state.applied, None);
+        assert!(matches!(worker.rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
+
+    #[test]
+    fn direct_restart_leaves_following_options_for_the_worker() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Msg::RestartOrcaInNewLanguage).unwrap();
+        let opts = Opts { zoom: true, ..Opts::default() };
+        tx.send(Msg::Opts(opts)).unwrap();
+        let worker = worker(rx);
+        let mut state = state();
+        assert_eq!(worker.main_loop(&mut state), ControlFlow::Continue(None));
+        assert_eq!(state.applied, None);
+        assert!(matches!(worker.rx.try_recv().unwrap(), Msg::Opts(received) if received == opts));
+    }
+
+    #[test]
+    fn main_loop_coalesces_all_queued_updates_before_disconnection() {
+        let (tx, rx) = mpsc::channel();
+        for color_filter in 0..10 {
+            tx.send(Msg::Opts(Opts { color_filter, ..Opts::default() })).unwrap();
+        }
+        tx.send(Msg::RestartOrcaInNewLanguage).unwrap();
+        drop(tx);
+        let worker = worker(rx);
+        let mut state = state();
+        assert_eq!(
+            worker.main_loop(&mut state),
+            ControlFlow::Continue(Some(Opts { color_filter: 9, ..Opts::default() },))
+        );
+        assert_eq!(worker.main_loop(&mut state), ControlFlow::Break(()));
+        assert_eq!(state.applied, None);
+    }
+
+    #[test]
+    fn restart_batches_coalesce_options_without_losing_language_changes() {
+        let (tx, rx) = mpsc::channel();
+        let first = Opts { zoom: true, ..Opts::default() };
+        let latest = Opts { screen_reader: true, ..Opts::default() };
+        tx.send(Msg::RestartOrcaInNewLanguage).unwrap();
+        tx.send(Msg::Opts(latest)).unwrap();
+        let worker = worker(rx);
+        assert_eq!(worker.restart_batch(Msg::Opts(first)), (true, Some(latest)));
+        assert_eq!(worker.restart_batch(Msg::RestartOrcaInNewLanguage), (true, None));
+        assert_eq!(worker.restart_batch(Msg::Opts(first)), (false, Some(first)));
+    }
+
+    #[test]
+    fn restart_handler_breaks_when_the_channel_disconnects() {
+        let (tx, rx) = mpsc::channel();
+        drop(tx);
+        let worker = worker(rx);
+        let mut state = state();
+        assert_eq!(worker.handle_restart(None, &mut state), ControlFlow::Break(()));
+        assert_eq!(state.applied, None);
+    }
 
     #[test]
     fn parses_saved_options() {

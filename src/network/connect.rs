@@ -141,20 +141,6 @@ impl Nm {
         });
     }
 
-    pub(super) fn connect_hidden(
-        &mut self,
-        ssid: &str,
-        key_mgmt: KeyMgmt,
-        password: &str,
-        visit: Visit,
-    ) {
-        self.start_connecting(ssid);
-        let res = WifiSecurity::personal(key_mgmt, password).and_then(|security| {
-            WifiSettings { ssid: ssid.as_bytes(), name: ssid, hidden: true, security }.connect(self)
-        });
-        self.report(Dialog::Hidden, visit, res);
-    }
-
     pub(super) fn connect_enterprise(
         &mut self,
         mut login: EnterpriseLogin,
@@ -177,6 +163,24 @@ impl Nm {
             res
         });
         self.report(Dialog::Enterprise, visit, res);
+    }
+}
+
+/// Hidden-network identity and authentication supplied by the dialog.
+pub(super) struct HiddenConnection<'a> {
+    pub ssid: &'a str,
+    pub key_mgmt: KeyMgmt,
+    pub password: &'a str,
+}
+
+impl HiddenConnection<'_> {
+    pub(super) fn connect(self, nm: &mut Nm, visit: Visit) {
+        let Self { ssid, key_mgmt, password } = self;
+        nm.start_connecting(ssid);
+        let res = WifiSecurity::personal(key_mgmt, password).and_then(|security| {
+            WifiSettings { ssid: ssid.as_bytes(), name: ssid, hidden: true, security }.connect(nm)
+        });
+        nm.report(Dialog::Hidden, visit, res);
     }
 }
 

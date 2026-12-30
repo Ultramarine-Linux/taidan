@@ -290,7 +290,7 @@ async fn finish(ui: &slint::Weak<AppWindow>, reboot: bool) {
         }
     }
     crate::network::shutdown();
-    crate::a11y::shutdown();
+    crate::a11y::ORCA.shutdown();
     if let Err(e) = slint::invoke_from_event_loop(|| _ = slint::quit_event_loop()) {
         tracing::error!(?e, "cannot quit");
     }

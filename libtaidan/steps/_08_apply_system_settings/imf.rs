@@ -163,8 +163,18 @@ const FCITX5_ENVIRONMENT: &str = ".config/environment.d/90-taidan-fcitx5.conf";
 // https://invent.kde.org/plasma/kwin/-/blob/master/src/kcms/virtualkeyboard/virtualkeyboardsettings.kcfg
 fn kwinrc_select_fcitx5() -> [KConfigEntry; 2] {
     [
-        KConfigEntry::value("kwinrc", "Wayland", "InputMethod", Some(FCITX5_LAUNCHER)),
-        KConfigEntry::bool("kwinrc", "Wayland", "VirtualKeyboardEnabled", true),
+        KConfigEntry::value(
+            crate::kconfig::KConfigKey { file: "kwinrc", group: "Wayland", key: "InputMethod" },
+            Some(FCITX5_LAUNCHER),
+        ),
+        KConfigEntry::bool(
+            crate::kconfig::KConfigKey {
+                file: "kwinrc",
+                group: "Wayland",
+                key: "VirtualKeyboardEnabled",
+            },
+            true,
+        ),
     ]
 }
 

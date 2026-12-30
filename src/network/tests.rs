@@ -1,4 +1,4 @@
-use super::browse::list_dir;
+use super::browse::FileFilter;
 use super::certs::{cert_name, is_pkcs12};
 use super::hostname::{derive_hostname, device_hostname};
 use super::nm::{
@@ -158,40 +158,56 @@ fn key_mgmt_from_flags() {
     );
 }
 
-fn ip(manual: bool, address: &str, gateway: &str, dns: &str) -> IpSettings {
-    IpSettings { manual, address: address.into(), gateway: gateway.into(), dns: dns.into() }
-}
-
 #[test]
 fn ip_parse_errors() {
-    assert_eq!(IpConfig::parse(&ip(false, "", "", "")), Ok(IpConfig::default()));
+    assert_eq!(IpConfig::parse(&IpSettings::default()), Ok(IpConfig::default()));
     assert_eq!(
-        IpConfig::parse(&ip(false, "", "", "1.1.1.1, nope")),
+        IpConfig::parse(&IpSettings { dns: "1.1.1.1, nope".into(), ..Default::default() }),
         Err("page-internet-ip-error-dns")
     );
     assert_eq!(
-        IpConfig::parse(&ip(true, "10.0.0.5/40", "", "1.1.1.1")),
+        IpConfig::parse(&IpSettings {
+            manual: true,
+            address: "10.0.0.5/40".into(),
+            dns: "1.1.1.1".into(),
+            ..Default::default()
+        }),
         Err("page-internet-ip-error-address")
     );
     assert_eq!(
-        IpConfig::parse(&ip(true, "10.0.0.5", "x", "1.1.1.1")),
+        IpConfig::parse(&IpSettings {
+            manual: true,
+            address: "10.0.0.5".into(),
+            gateway: "x".into(),
+            dns: "1.1.1.1".into()
+        }),
         Err("page-internet-ip-error-gateway")
     );
     assert_eq!(
-        IpConfig::parse(&ip(true, "10.0.0.5", "", "")),
+        IpConfig::parse(&IpSettings {
+            manual: true,
+            address: "10.0.0.5".into(),
+            ..Default::default()
+        }),
         Err("page-internet-ip-error-dns-needed")
     );
 }
 
 #[test]
 fn ip_round_trips_through_nm_settings() {
-    let typed = ip(true, "192.168.1.20/24", "192.168.1.1", "1.1.1.1 2606:4700:4700::1111");
+    let typed = IpSettings {
+        manual: true,
+        address: "192.168.1.20/24".into(),
+        gateway: "192.168.1.1".into(),
+        dns: "1.1.1.1 2606:4700:4700::1111".into(),
+    };
     let cfg = IpConfig::parse(&typed).unwrap();
     assert_eq!(IpConfig::from_settings(&owned(cfg.sections().into())), cfg);
     let shown = cfg.display();
     assert_eq!(shown.address, "192.168.1.20/24");
     assert_eq!(shown.dns, "1.1.1.1, 2606:4700:4700::1111");
-    let dhcp = IpConfig::parse(&ip(false, "", "", "9.9.9.9")).unwrap();
+    let dhcp =
+        IpConfig::parse(&IpSettings { dns: "9.9.9.9".into(), ..Default::default() }).unwrap();
     assert_eq!(dhcp.sections()[0].1["ignore-auto-dns"], Value::from(true));
     assert_eq!(dhcp.sections()[0].1["method"], Value::from("auto"));
 }
@@ -383,8 +399,13 @@ fn lists_folders_then_certificates() {
     for f in ["b.pem", "A.p12", "notes.txt", ".hidden.pem", "x.pac"] {
         std::fs::write(dir.join(f), "").unwrap();
     }
-    let names =
-        |pac, all| list_dir(&dir, pac, all).iter().map(|e| e.name.to_string()).collect::<Vec<_>>();
+    let names = |pac, all| {
+        FileFilter::from_flags(pac, all)
+            .list(&dir)
+            .iter()
+            .map(|e| e.name.to_string())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(names(false, false), ["Sub", "A.p12", "b.pem"]);
     assert_eq!(names(true, false), ["Sub", "x.pac"]);
     assert_eq!(names(false, true), ["Sub", "A.p12", "b.pem", "notes.txt", "x.pac"]);
